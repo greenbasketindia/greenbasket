@@ -925,16 +925,36 @@ function sheetToProducts(text){
   return out;
 }
 
+// V17 TEST: inventory is separate from the catalog pack-count limit.
+async function gbStockSnapshotV17(list){
+ let map=new Map();
+ try{
+  const res=await fetch(GB_TEST_ORDERS_URL+'?action=inventoryAvailabilityV17&_='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  const data=await res.json();
+  if(!res.ok||data.success!==true||data.mode!=='TEST'||!Array.isArray(data.products))throw Error('Stock unavailable');
+  for(const r of data.products){if(typeof r.name!=='string'||map.has(r.name)||!['kg','bunch','pack','box','piece'].includes(r.unit)||!Number.isFinite(r.available)||r.available<0)throw Error('Invalid stock');map.set(r.name,r);}
+ }catch(e){map=new Map();}
+ for(const p of list){const r=map.get(p.name);p.inv=r||null;p.available=p.catalogAvailable===true&&!!r&&p.options.some(q=>{const n=qtyAmount(q,r.unit);return n>0&&n<=r.available+1e-9;});}
+ return map.size>0;
+}
+function gbStockFitsV17(p,items){
+ if(!p?.available||!p.inv)return false;
+ const scale=p.inv.unit==='kg'?1000:1;let demand=0;
+ for(const i of items){if(i.name!==p.name)continue;const n=qtyAmount(i.qty,p.inv.unit);if(!(n>0)||!Number.isSafeInteger(i.count)||i.count<1||Math.abs(n*scale-Math.round(n*scale))>1e-7)return false;demand+=Math.round(n*scale)*i.count;}
+ return Number.isSafeInteger(demand)&&demand<=Math.round(p.inv.available*scale);
+}
+async function gbCheckCartStockV17(){await gbStockSnapshotV17(PRODUCTS);renderGrid();renderCart();return cart.length>0&&cart.every(i=>gbStockFitsV17(findProduct(i.name),cart));}
+
 async function loadProducts(refresh=false){
   try{
     const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),6000);
     const res=await fetch(SHEET_CSV_URL,{signal:ctl.signal,cache:"no-store"}); clearTimeout(to);
     if(!res.ok) throw new Error("sheet "+res.status);
     const list=sheetToProducts(await res.text());
-    if(list.length) return list;
+    if(list.length){list.forEach(p=>p.catalogAvailable=p.available);await gbStockSnapshotV17(list);return list;}
   }catch(e){ console.warn("GreenBasket: using backup product list.",e); }
-  if(refresh)return null;
-  return FALLBACK_PRODUCTS.map(p=>({name:p.name,cat:p.cat,img:imgUrl(p.img),desc:"",available:p.available,price:null,pl:"",pn:"",...parseQty(p.quantities,"")}));
+  if(refresh){PRODUCTS.forEach(p=>{p.available=false;p.inv=null;});renderAll();return null;}
+  return FALLBACK_PRODUCTS.map(p=>({name:p.name,cat:p.cat,img:imgUrl(p.img),desc:"",available:false,price:null,pl:"",pn:"",...parseQty(p.quantities,"")}));
 }
 
 /* ===== State ===== */
@@ -1002,7 +1022,7 @@ function priceHtml(p,qty){
  const mrp=p.mrp&&a>0?Math.round(p.mrp*a):0;
  return `<div class="pr">${money(price)} <small>/ ${esc(qty)}</small></div>${mrp>price?`<div class="gb-saving"><s>${money(mrp)}</s> · Save ${money(mrp-price)}</div>`:''}`;
 }
-function gbProductControls(p,qty){const key=p.name+'::'+qty, count=cart.find(i=>gbCartKeyWeb(i)===key)?.count||0;const total=cart.filter(i=>i.name===p.name).reduce((n,i)=>n+(i.count||1),0);const disabled=!gbPackPrice(p,qty)||!p.available||(p.stock!=null&&total>=p.stock);return count?`<div class="gb-step"><button data-dec="${esc(key)}" aria-label="Decrease">−</button><b>${count}</b><button data-inc="${esc(key)}" aria-label="Increase" ${disabled?'disabled':''}>+</button></div>`:`<button class="btn" type="button" data-add="${esc(p.name)}" ${disabled?'disabled':''}>${CARTI} Add to cart</button>`;}
+function gbProductControls(p,qty){const key=p.name+'::'+qty, count=cart.find(i=>gbCartKeyWeb(i)===key)?.count||0;const total=cart.filter(i=>i.name===p.name).reduce((n,i)=>n+(i.count||1),0);const disabled=!gbStockFitsV17(p,[...cart,{name:p.name,qty,count:1}])||!gbPackPrice(p,qty)||!p.available||(p.stock!=null&&total>=p.stock);return count?`<div class="gb-step"><button data-dec="${esc(key)}" aria-label="Decrease">−</button><b>${count}</b><button data-inc="${esc(key)}" aria-label="Increase" ${disabled?'disabled':''}>+</button></div>`:`<button class="btn" type="button" data-add="${esc(p.name)}" ${disabled?'disabled':''}>${CARTI} Add to cart</button>`;}
 function renderCats(){
   $("#cats").innerHTML = CATS.map(c=>`<button class="cat ${active===c.name?'on':''}" data-cat="${esc(c.name)}" type="button"><img src="${esc(c.img)}" alt="" loading="lazy">${esc(c.name)}</button>`).join("");
 }
@@ -1021,7 +1041,7 @@ function renderGrid(){
      <div class="im"><img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" width="432" height="272"></div>
      <button type="button" class="gb-fav" data-fav="${esc(p.name)}" aria-label="Toggle favourite" aria-pressed="${gbFavorites.has(p.name)}">${gbFavorites.has(p.name)?"♥":"♡"}</button><h3>${esc(p.name)}</h3>
      ${p.available?priceHtml(p,cur):""}
-     <div class="av ${p.available?'':'out'}">${p.available?(p.stock!=null&&p.stock<=5?'Only '+p.stock+' left':'In stock'):'Out of stock'}</div>
+     <div class="av ${p.available?'':'out'}">${p.available?'In stock':(p.inv?'Out of stock':'Availability unavailable')}</div>
      ${p.available?`
      <label class="qty"><span>Qty</span><select data-q="${esc(p.name)}" aria-label="Quantity for ${esc(p.name)}">${opts}</select></label>
      ${gbProductControls(p,cur)}`
@@ -1205,6 +1225,7 @@ async function checkoutOpen(){
     else alert('Firebase login is loading. Please try again.');
     return;
   }
+  if(!(await gbCheckCartStockV17())){alert("Stock unavailable or cart quantity exceeds stock. Please update your cart.");return;}
   // Always fetch live Firestore settings before opening checkout.
   if (!(await gbRefreshDeliverySettingsTEST())) {
     alert('Checkout unavailable: delivery settings could not be loaded. Please sign in and try again.');
@@ -1664,6 +1685,7 @@ async function submitCheckoutOrder(){
     return;
   }
   const form=$('#checkoutForm');if(!form.reportValidity())return;
+  if(!(await gbCheckCartStockV17())){alert('Stock changed. Please update your cart.');return;}
   if (!(await gbRefreshDeliverySettingsTEST())) {
     alert('Order unavailable: delivery settings could not be loaded. Please try again.');
     return;
@@ -1992,7 +2014,7 @@ function gbBindShopping(u){
  gbCartStop=onSnapshot(cr,s=>{if(!valid())return;cart=Object.entries(s.data()?.items||{}).filter(([k,v])=>Number.isSafeInteger(v)&&v>0).map(([k,count])=>{const i=k.lastIndexOf('::');return {name:i<0?k:k.slice(0,i),qty:i<0?(findProduct(k)?.options[findProduct(k)?.def]||''):k.slice(i+2),count};});window.gbCartReady=!s.metadata.fromCache;renderCart();renderGrid();},e=>{window.gbCartReady=false;announce('Cart sync unavailable');});
  gbFavStop=onSnapshot(fr,s=>{if(valid()){gbFavorites=new Set((s.data()?.items||[]).filter(x=>typeof x==='string'));renderGrid();}},()=>announce('Favourites unavailable'));
  window.gbToggleFavorite=async name=>{if(!valid())return;try{await setDoc(fr,{items:gbFavorites.has(name)?arrayRemove(name):arrayUnion(name)},{merge:true});}catch(e){announce('Could not save favourite');}};
- window.gbCartChange=async(action,key,qty)=>{if(!valid()||!window.gbCartReady){alert('Please wait for cart synchronization.');return;}try{await runTransaction(db,async tx=>{const s=await tx.get(cr);if(!valid())throw Error('Account changed');const items=Object.assign(Object.create(null),s.data()?.items||{});if(action==='clear'){for(const k of Object.keys(items))delete items[k];}else if(action==='remove'){delete items[key];}else if(action==='dec'){if((items[key]||0)>1)items[key]--;else delete items[key];}else if(action==='add'){const j=key.lastIndexOf('::'),p=findProduct(key.slice(0,j));if(!p?.available||!p.options.includes(key.slice(j+2))||!gbPackPrice(p,key.slice(j+2))||(p.stock!=null&&Object.entries(items).filter(([k])=>k.startsWith(p.name+"::")).reduce((n,[,v])=>n+Number(v),0)>=p.stock))throw Error('Unavailable product');items[key]=(items[key]||0)+1;}else if(action==='move'){const j=key.lastIndexOf('::'),p=findProduct(key.slice(0,j));if(!p?.available||!p.options.includes(qty)||!gbPackPrice(p,qty))throw Error('Invalid quantity');const next=p.name+'::'+qty;if(next!==key&&items[key]){items[next]=(items[next]||0)+items[key];delete items[key];}}if(s.exists())tx.update(cr,{items});else tx.set(cr,{items});});}catch(e){alert('Cart could not be updated. Please retry.');}};
+ window.gbCartChange=async(action,key,qty)=>{if(!valid()||!window.gbCartReady){alert('Please wait for cart synchronization.');return;}try{await runTransaction(db,async tx=>{const s=await tx.get(cr);if(!valid())throw Error('Account changed');const items=Object.assign(Object.create(null),s.data()?.items||{});if(action==='clear'){for(const k of Object.keys(items))delete items[k];}else if(action==='remove'){delete items[key];}else if(action==='dec'){if((items[key]||0)>1)items[key]--;else delete items[key];}else if(action==='add'){const j=key.lastIndexOf('::'),p=findProduct(key.slice(0,j));if(!p?.available||!p.options.includes(key.slice(j+2))||!gbPackPrice(p,key.slice(j+2))||(p.stock!=null&&Object.entries(items).filter(([k])=>k.startsWith(p.name+"::")).reduce((n,[,v])=>n+Number(v),0)>=p.stock))throw Error('Unavailable product');items[key]=(items[key]||0)+1;}else if(action==='move'){const j=key.lastIndexOf('::'),p=findProduct(key.slice(0,j));if(!p?.available||!p.options.includes(qty)||!gbPackPrice(p,qty))throw Error('Invalid quantity');const next=p.name+'::'+qty;if(next!==key&&items[key]){items[next]=(items[next]||0)+items[key];delete items[key];}}if(action==='add'||action==='move'){const name=key.slice(0,key.lastIndexOf('::'));const proposed=Object.entries(items).filter(([k])=>k.startsWith(name+'::')).map(([k,count])=>({name,qty:k.slice(name.length+2),count}));if(!gbStockFitsV17(findProduct(name),proposed))throw Error('Insufficient stock');}if(s.exists())tx.update(cr,{items});else tx.set(cr,{items});});}catch(e){alert('Cart could not be updated. Please retry.');}};
 }
 onAuthStateChanged(auth,user=>{
  currentUser=user&&user.phoneNumber?user:null;authReady=true;
