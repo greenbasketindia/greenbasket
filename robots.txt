@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+Disallow: /GreenBasket_TEST_Integrated_v5_1.html
+Disallow: /MyOrders_TEST.html
+Disallow: /greenbasket-checkout-test.html
+Disallow: /delivery-settings-test.json
+Disallow: /my-orders.html
+Disallow: /track-order.html
+
+Sitemap: https://greenbasket4u.com/sitemap.xml
