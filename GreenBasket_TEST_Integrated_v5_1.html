@@ -926,14 +926,25 @@ function sheetToProducts(text){
 }
 
 // V17 TEST: inventory is separate from the catalog pack-count limit.
+function gbReceiptDateV19(value){
+ const m=/^(\d{2})-(\d{2})-(\d{4})$/.exec(value||'');
+ if(!m)return 'To be confirmed in My Orders';
+ const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));
+ if(d.getUTCDate()!==+m[1]||d.getUTCMonth()!==+m[2]-1||d.getUTCFullYear()!==+m[3])return 'To be confirmed in My Orders';
+ return new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).format(d);
+}
 async function gbStockSnapshotV17(list){
  let map=new Map();
- try{
-  const res=await fetch(GB_TEST_ORDERS_URL+'?action=inventoryAvailabilityV17&_='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});
-  const data=await res.json();
-  if(!res.ok||data.success!==true||data.mode!=='TEST'||!Array.isArray(data.products))throw Error('Stock unavailable');
-  for(const r of data.products){if(typeof r.name!=='string'||map.has(r.name)||!['kg','bunch','pack','box','piece'].includes(r.unit)||!Number.isFinite(r.available)||r.available<0)throw Error('Invalid stock');map.set(r.name,r);}
- }catch(e){map=new Map();}
+ for(let attempt=0;attempt<3;attempt++){
+  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),15000);
+  try{
+   const res=await fetch(GB_TEST_ORDERS_URL+'?action=inventoryAvailabilityV17&_='+Date.now(),{cache:'no-store',signal:ctl.signal});
+   const data=await res.json();const next=new Map();
+   if(!res.ok||data.success!==true||data.mode!=='TEST'||!Array.isArray(data.products)||!data.products.length)throw Error('Stock unavailable');
+   for(const r of data.products){if(typeof r.name!=='string'||next.has(r.name)||!['kg','bunch','pack','box','piece'].includes(r.unit)||!Number.isFinite(r.available)||r.available<0)throw Error('Invalid stock');next.set(r.name,r);}
+   map=next;break;
+  }catch(e){if(attempt<2)await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));}finally{clearTimeout(timer);}
+ }
  for(const p of list){const r=map.get(p.name);p.inv=r||null;p.available=p.catalogAvailable===true&&!!r&&p.options.some(q=>{const n=qtyAmount(q,r.unit);return n>0&&n<=r.available+1e-9;});}
  return map.size>0;
 }
@@ -1431,7 +1442,7 @@ function showVerifiedCheckout(requestId, receipt){
   addReceiptRow('Order ID', 'GB-' + requestId);
   const valid = receipt && [receipt.subtotal,receipt.delivery,receipt.total,receipt.discount].every(n=>typeof n==='number' && Number.isFinite(n) && n>=0) && Math.round(receipt.subtotal*100)+Math.round(receipt.delivery*100)-Math.round(receipt.discount*100)===Math.round(receipt.total*100) && receipt.discount<=receipt.subtotal && /^\d{2}-\d{2}-\d{4}$/.test(receipt.deliveryDate) && ['COD','UPI'].includes(receipt.payment);
   addReceiptRow('Payment', valid ? (receipt.payment==='COD'?'Cash on Delivery':'UPI (payment verification pending)') : 'See My Orders');
-  addReceiptRow('Delivery Date', valid ? receipt.deliveryDate : 'To be confirmed in My Orders');
+  addReceiptRow('Delivery Date', valid ? gbReceiptDateV19(receipt.deliveryDate) : 'To be confirmed in My Orders');
   const receiptCode = valid ? String(receipt.couponCode||'') : '';
   const appliedDiscount = valid ? receipt.discount : 0;
   const receiptTotal = valid ? receipt.total : null;
@@ -1545,6 +1556,7 @@ whatsappBox.appendChild(whatsappBtn);
   } catch(e) {}
 
   clearCart();
+  void (async()=>{if(gbCatalogRefreshV19)await gbCatalogRefreshV19;await gbRefreshCatalog(true);})();
 }
 
 // Checkout auth preflight: paired TEST backend accepts phone OTP and password login
@@ -1898,11 +1910,16 @@ $('#placeOrder').onclick=CHECKOUT_DEMO_MODE ? null : submitCheckoutOrder;
 renderCart();
 const favButton=document.createElement("button");favButton.id="gbFavFilter";favButton.type="button";favButton.className="btn btn-o btn-sm";favButton.textContent="♡ My favourites";favButton.setAttribute("aria-pressed","false");$("#grid").before(favButton);
 $("#grid").innerHTML='<p class="empty">Loading fresh produce…</p>';
-async function gbRefreshCatalog(refresh=false){const list=await loadProducts(refresh);if(!list)return;
+let gbCatalogRefreshV19=null;
+async function gbRefreshCatalog(refresh=false){
+ if(gbCatalogRefreshV19)return gbCatalogRefreshV19;
+ gbCatalogRefreshV19=(async()=>{const list=await loadProducts(refresh);if(!list)return;
   PRODUCTS=list;
   CATS=CATEGORIES.filter(c=>list.some(p=>p.cat===c.name));
   list.forEach(p=>{ if(!CATS.some(c=>c.name===p.cat)) CATS.push({name:p.cat,img:p.img}); });
   renderAll();
+ })();
+ try{await gbCatalogRefreshV19;}finally{gbCatalogRefreshV19=null;}
 }
 gbRefreshCatalog();
 setInterval(()=>{if(!document.hidden&&!cartOpen)gbRefreshCatalog(true);},60000);
