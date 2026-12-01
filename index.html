@@ -1,17 +1,57 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- Google Analytics 4 -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-DE3D2NLLWX"></script>
+<!-- Optional analytics: load only after explicit consent -->
 <script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-DE3D2NLLWX', {
-    page_location: window.location.origin + window.location.pathname,
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false
+(function(){
+  const key='gb_analytics_choice_v1', id='G-DE3D2NLLWX';
+  let choice=null, started=false, loaded=false;
+  try { choice=localStorage.getItem(key); } catch(e) {}
+  window['ga-disable-'+id]=true;
+  window.gbAnalyticsAllowed=()=>choice==='accept' && started;
+  function start(){
+    if(started || choice!=='accept') return;
+    started=true;
+    window['ga-disable-'+id]=false;
+    if(loaded){gtag('consent','update',{analytics_storage:'granted'});return;}
+    loaded=true;
+    window.dataLayer=window.dataLayer||[];
+    window.gtag=function(){window.dataLayer.push(arguments);};
+    gtag('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+    gtag('js',new Date());
+    gtag('config',id,{page_location:location.origin+location.pathname,page_referrer:'',allow_google_signals:false,allow_ad_personalization_signals:false});
+    const script=document.createElement('script'); script.async=true;
+    script.src='https://www.googletagmanager.com/gtag/js?id='+id;
+    document.head.appendChild(script);
+  }
+  function clearCookies(){
+    document.cookie.split(';').forEach(c=>{
+      const n=c.split('=')[0].trim();
+      if(!/^_ga(?:_|$)/.test(n)) return;
+      for(const domain of ['',location.hostname,'.'+location.hostname,'.greenbasket4u.com'])
+        document.cookie=n+'=; Max-Age=0; path=/'+(domain?'; domain='+domain:'');
+    });
+  }
+  function choose(value){
+    choice=value;
+    try { localStorage.setItem(key,value); } catch(e) {}
+    document.getElementById('gb-cookie-panel').hidden=true;
+    if(value==='accept') start();
+    else {
+      window['ga-disable-'+id]=true;
+      if(started) { gtag('consent','update',{analytics_storage:'denied'}); started=false; clearCookies(); try { if(localStorage.getItem(key)==='reject') location.reload(); } catch(e) {} }
+      else clearCookies();
+    }
+  }
+  if(choice==='accept') start(); else clearCookies();
+  document.addEventListener('DOMContentLoaded',()=>{
+    const panel=document.getElementById('gb-cookie-panel');
+    panel.hidden=choice==='accept'||choice==='reject';
+    document.getElementById('gb-cookie-open').onclick=()=>{panel.hidden=false;document.getElementById('gb-cookie-accept').focus();};
+    document.getElementById('gb-cookie-accept').onclick=()=>choose('accept');
+    document.getElementById('gb-cookie-reject').onclick=()=>choose('reject');
   });
+})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -348,6 +388,9 @@ body.has-bar .fab{display:none}
 .brand-tm{font-size:.48em;vertical-align:super;line-height:0;margin-left:2px;letter-spacing:0}
 .logo .brand-tm{color:var(--g2)}
 @media(max-width:380px){.nav{gap:8px}.logo{gap:6px}.logo svg{width:32px;height:32px}.logo .brand-word{font-size:17px}.logo small{font-size:9px}}
+
+#gb-cookie-panel{position:fixed;left:12px;right:12px;bottom:12px;max-width:460px;z-index:120;background:white;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 8px 32px #0003;font-size:13px}
+#gb-cookie-panel p{margin:6px 0 12px}#gb-cookie-panel a{text-decoration:underline;color:var(--g)}.gb-cookie-actions{display:flex;gap:8px;flex-wrap:wrap}.gb-cookie-actions button{flex:1;white-space:normal}#gb-cookie-open{text-decoration:underline;text-align:left;font-size:inherit;color:inherit;margin:5px 0}
 </style>
 </head>
 <body>
@@ -495,7 +538,7 @@ body.has-bar .fab{display:none}
 <footer id="contact"><div class="wrap">
  <div><h4>greenbasket4u<sup class="brand-tm">™</sup></h4>Order Today, Fresh Tomorrow.<br>Fresh fruits &amp; vegetables, ordered on WhatsApp.</div>
  <div><h4>Company</h4><a href="about.html">About Us</a><a href="help.html">Help &amp; Support</a></div>
- <div><h4>Legal</h4><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a></div>
+ <div><h4>Legal</h4><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a><button type="button" id="gb-cookie-open">Privacy &amp; Cookie Settings</button></div>
  <div><h4>Contact</h4><a data-wa="general" href="#">Contact on WhatsApp</a><span>Service area: Hanumangarh, Rajasthan</span></div>
  <div class="copy">© <span id="yr"></span> greenbasket4u™. All rights reserved.</div>
 </div></footer>
@@ -520,6 +563,10 @@ body.has-bar .fab{display:none}
  </div>
 </aside>
 
+<aside id="gb-cookie-panel" aria-label="Analytics cookie preferences" hidden>
+<strong>Analytics cookies</strong><p>We use optional analytics to understand visits and shopping activity. You can reject analytics and still shop and order on WhatsApp. Essential cart storage remains available. <a href="privacy.html">Privacy Policy</a></p>
+<div class="gb-cookie-actions"><button type="button" class="btn btn-o btn-sm" id="gb-cookie-reject">Reject analytics</button><button type="button" class="btn btn-g btn-sm" id="gb-cookie-accept">Accept analytics</button></div>
+</aside>
 <div class="sr" id="live" aria-live="polite"></div>
 
 <script>
@@ -718,7 +765,7 @@ function updateWaLinks(){
 
 /* ===== Privacy-safe GA4 events ===== */
 function gbTrack(event, params={}){
-  try { if(typeof gtag === "function") gtag("event",event,params); } catch(e) {}
+  try { if(window.gbAnalyticsAllowed() && typeof gtag === "function") gtag("event",event,params); } catch(e) {}
 }
 function gbItem(i){
   const p=findProduct(i.name);
