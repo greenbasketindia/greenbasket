@@ -513,6 +513,25 @@ body.gb-auth-pending .gb-auth-content{
 .gb-auth-art{position:relative;overflow:hidden}.gb-auth-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#e8f3dc}.gb-has-hero .gb-auth-brand,.gb-has-hero .gb-auth-tag{visibility:hidden}#gbLoginHeroControls{position:absolute;bottom:12px;left:0;right:0;display:flex;justify-content:center;gap:12px}#gbLoginBox #gbLoginHeroControls button{width:42px;margin:0;background:#fff;color:#0c5f1d;padding:6px;font-size:22px}.gb-live-card{display:block;padding:18px;min-height:0}.gb-live-card:before{display:none}.gb-live-card img{position:static;width:100%;height:auto;aspect-ratio: 2.4;object-fit:contain;background:#e8f3dc}.gb-live-card.gb-has-art{padding:0;background:#e8f3dc}.gb-live-card.gb-has-art>div{padding:10px}.gb-live-card.gb-has-art h3{display:none}.gb-live-card.gb-has-art p{color:#0c5f1d}.gb-live-card.gb-has-art a{margin:0}.gb-searchbar{margin-top:0}.gb-mobile-nav{display:none}
 @media(max-width:860px){body{background:#f5f8f1;padding-bottom:66px}.top,.strip,.why,.info,.feats,.about,.fab{display:none!important}.gb-mobile-nav{position:fixed;bottom:0;left:0;right:0;z-index:75;background:#fff;border-top:1px solid #dce9da;display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));font-size:11px;color:#0c5f1d}.gb-mobile-nav a,.gb-mobile-nav button{display:grid;justify-items:center;gap:3px}.gb-mobile-nav .ic{font-size:22px}#bar{bottom:58px}.cats .cat{flex:0 0 auto;padding:8px 14px;box-shadow:none;border-radius:9px}.cats .cat img{display:none}.cats .arr{display:none}#categories{padding-top:18px}#categories .sh .btn,#categories .sh p{display:none}#gbOfferCards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px}#gbOfferCards .gb-live-card{flex:0 0 100%;scroll-snap-align:start}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gb-auth-art{background-position:center}body.gb-auth-pending .gb-auth-art{min-height:220px!important;flex-basis:220px!important}}
 </style><meta name="description" content="Browse fresh fruits and vegetables in Hanumangarh, Rajasthan. greenbasket4u online storefront preview."><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="https://greenbasket4u.com/">
+<style id="gb-full-width-promo">
+/* Homepage promotion only: preserve original artwork and carousel logic. */
+#gbPromoTop.wrap {
+  max-width: none;
+  width: 100%;
+  padding-inline: clamp(12px, 1.8vw, 28px);
+}
+#gbOfferCards .gb-live-card.gb-has-art {
+  min-height: 0;
+  overflow: hidden;
+}
+#gbOfferCards .gb-live-card.gb-has-art > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+</style>
 </head>
 <body class="gb-auth-pending gb-auth-checking">
 <div id="gbAuthBoot" role="status" aria-live="polite"><div class="gb-boot-mark">greenbasket4u</div><div class="gb-boot-spinner" aria-hidden="true"></div><div>Opening your shopping experience…</div></div>
@@ -2230,7 +2249,7 @@ el('gbSendOtp').onclick = async () => {
  try{await confirmation.confirm(code);message('Phone verified. Opening greenbasket4u…')}
  catch(e){message('Invalid OTP: '+(e.code||e.message))}
  finally{setBusy(false)}
-};  
+};
 </script>
 <div class="gb-mobile-nav" aria-label="Mobile navigation"><a href="#home"><svg class="ic"><use href="#i-leaf"/></svg>Home</a><a href="#shop"><svg class="ic"><use href="#i-basket"/></svg>Shop</a><a href="MyOrders_TEST.html"><svg class="ic"><use href="#i-check"/></svg>Orders</a><button type="button" onclick="document.getElementById('cartBtn').click()"><svg class="ic"><use href="#i-cart"/></svg>Cart</button><button id="gbMobileProfile" type="button" hidden><span aria-hidden="true" style="font-size:21px;line-height:24px">♙</span>Profile</button></div></body>
 </html>
