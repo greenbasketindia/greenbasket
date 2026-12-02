@@ -1975,7 +1975,7 @@ setInterval(()=>{if(!document.hidden&&!cartOpen)gbRefreshCatalog(true);},60000);
 </style><dialog id="gbProfileDialog" aria-labelledby="gbProfileTitle"><aside class="gb-profile-side"><b>greenbasket4u</b><button type="button" id="gbSideProfile">My profile</button><button type="button" id="gbSideAddresses">My addresses</button><button type="button" id="gbSideClose">Return to shopping</button></aside><div class="gb-profile-main"><header><h2 id="gbProfileTitle">My profile</h2><button id="gbProfileClose" type="button" aria-label="Close profile">✕</button></header><p>Manage your personal details and delivery addresses.</p><form id="gbNameForm" class="gb-account-card"><div class="gb-profile-avatar" aria-hidden="true">♙</div><label>Full name<input name="fullName" required maxlength="100" autocomplete="name"></label><label>Verified mobile<input id="gbProfilePhone" readonly></label><button class="primary">Save name</button></form><div class="gb-address-heading" id="gbAddressHeading"><div><h2>Saved addresses</h2><p>Choose a default address for faster checkout.</p></div><button id="gbAddAddress" class="primary" type="button">+ Add address</button></div><form id="gbAddressEditor" hidden><label>Address type<select name="label"><option>Home</option><option>Work</option><option>Other</option></select></label><label>Recipient name<input name="name" required maxlength="100"></label><label>Delivery contact<input name="phone" required pattern="[6-9][0-9]{9}" maxlength="10" inputmode="tel"></label><label>House / flat<input name="house" required maxlength="120"></label><label>Street / area<input name="street" required maxlength="200"></label><label>Landmark<input name="landmark" maxlength="150"></label><label>City<input name="city" required maxlength="80"></label><label>PIN code<input name="pinCode" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric"></label><button class="primary">Save address</button><button type="button" id="gbCancelAddress">Cancel</button></form><div id="gbAddressList"></div><p id="gbProfileStatus" role="status"></p></div></dialog>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
-import {getAuth,RecaptchaVerifier,signInWithPhoneNumber,onAuthStateChanged,signOut,setPersistence,inMemoryPersistence,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,updatePassword,updateProfile} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
+import {getAuth,initializeRecaptchaConfig,RecaptchaVerifier,signInWithPhoneNumber,onAuthStateChanged,signOut,setPersistence,inMemoryPersistence,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,updatePassword,updateProfile} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 
 
 import {getFirestore,collection,query,where,onSnapshot,getDocs,doc,setDoc,writeBatch,runTransaction,arrayUnion,arrayRemove,getDoc} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
@@ -1990,6 +1990,20 @@ const config = {
   measurementId: "G-DE3D2NLLWX"
 };
 const auth=getAuth(initializeApp(config));auth.languageCode='en';
+const gbCaptchaReady = new WeakMap();
+function gbPrepareCaptcha(a) {
+  if (!gbCaptchaReady.has(a)) {
+    gbCaptchaReady.set(a, initializeRecaptchaConfig(a).catch(e => {
+      gbCaptchaReady.delete(a);
+      throw e;
+    }));
+  }
+  return gbCaptchaReady.get(a);
+}
+function gbClearCaptcha(v, id) {
+  if (v) { try { v.clear(); } catch (_) {} }
+  document.getElementById(id).replaceChildren();
+}
 const el=id=>document.getElementById(id);
 let verifier=null,confirmation=null,currentUser=null,authReady=false,waiting=false;
 const message=s=>{el('gbLoginMessage').textContent=s};
@@ -2128,9 +2142,12 @@ el('gbSignupGetOtp').onclick=async()=>{
  const phone=el('gbSignupPhone').value.trim();
  if(signupMode==='create'&&(name.length<2||name.length>80)){signupStatus('Enter your full name (2–80 characters).');return}
  if(!/^[6-9]\d{9}$/.test(phone)){signupStatus('Enter a valid 10-digit Indian mobile number.');return}
+ if(signupBusy)return;
  signupSetBusy(true);
  try{
   await signupReady;
+  await gbPrepareCaptcha(signupAuth);
+  gbClearCaptcha(signupVerifier,'gbSignupRecaptcha');signupVerifier=null;
   // Recreate verifier after errors; changing the number invalidates an earlier code.
   signupConfirmation=null;signupVerified=false;signupPhone='';
   el('gbSignupPassword').disabled=true;el('gbSignupConfirm').disabled=true;signupSubmit.disabled=true;
@@ -2139,15 +2156,13 @@ el('gbSignupGetOtp').onclick=async()=>{
    signupVerifier=new RecaptchaVerifier(signupAuth,'gbSignupRecaptcha',{
     size:'normal','expired-callback':()=>signupStatus('reCAPTCHA expired. Request OTP again.')
    });
-   await signupVerifier.render();
   }
   signupConfirmation=await signInWithPhoneNumber(signupAuth,'+91'+phone,signupVerifier);
   signupPhone=phone;el('gbSignupOtp').disabled=false;
   signupStatus('Verification code requested. Enter your assigned verification code.');
  }catch(e){
   signupStatus('Could not request verification code: '+(e.code||e.message));
-  if(signupVerifier){try{signupVerifier.clear()}catch(_){ }signupVerifier=null}
- }finally{signupSetBusy(false)}
+ }finally{gbClearCaptcha(signupVerifier,'gbSignupRecaptcha');signupVerifier=null;signupSetBusy(false)}
 };
 el('gbSignupPhone').addEventListener('input',()=>{
  if(signupPhone&&el('gbSignupPhone').value.trim()!==signupPhone){
@@ -2208,16 +2223,21 @@ el('gbSendOtp').onclick = async () => {
     return;
   }
 
+  if (el('gbSendOtp').disabled) return;
   setBusy(true);
+  confirmation=null;
+  el('gbOtpStep').hidden=true;
+  el('gbLoginOtp').value='';
 
   try {
+    await gbPrepareCaptcha(auth);
+    gbClearCaptcha(verifier,'gbRecaptcha');verifier=null;
     if (!verifier) {
       verifier = new RecaptchaVerifier(auth, 'gbRecaptcha', {
         size: 'normal',
         'expired-callback': () => message('reCAPTCHA expired. Please retry.')
       });
 
-      await verifier.render();
     }
 
     confirmation = await signInWithPhoneNumber(auth, '+91' + phone, verifier);
@@ -2228,17 +2248,8 @@ el('gbSendOtp').onclick = async () => {
   } catch (e) {
     message('Could not send OTP: ' + (e.code || e.message));
 
-    if (verifier) {
-      try {
-        verifier.clear();
-      } catch (cleanupError) {
-        console.warn('reCAPTCHA cleanup:', cleanupError);
-      }
-
-      verifier = null;
-    }
-
   } finally {
+    gbClearCaptcha(verifier,'gbRecaptcha');verifier=null;
     setBusy(false);
   }
 };
@@ -2253,5 +2264,4 @@ el('gbSendOtp').onclick = async () => {
 </script>
 <div class="gb-mobile-nav" aria-label="Mobile navigation"><a href="#home"><svg class="ic"><use href="#i-leaf"/></svg>Home</a><a href="#shop"><svg class="ic"><use href="#i-basket"/></svg>Shop</a><a href="MyOrders_TEST.html"><svg class="ic"><use href="#i-check"/></svg>Orders</a><button type="button" onclick="document.getElementById('cartBtn').click()"><svg class="ic"><use href="#i-cart"/></svg>Cart</button><button id="gbMobileProfile" type="button" hidden><span aria-hidden="true" style="font-size:21px;line-height:24px">♙</span>Profile</button></div></body>
 </html>
-
 
