@@ -1191,7 +1191,7 @@ async function gbRefreshDeliverySettingsTEST() {
     if (!user || typeof user.getIdToken !== 'function' || !user.phoneNumber) {
       throw new Error('Verified Firebase login required');
     }
-    const idToken = await user.getIdToken(true);
+    const idToken = await user.getIdToken();
     const response = await fetch(GB_DELIVERY_DOCUMENT_URL, {
       method: 'GET',
       headers: { Authorization: 'Bearer ' + idToken },
@@ -1270,9 +1270,9 @@ async function checkoutOpen(){
     else alert('Firebase login is loading. Please try again.');
     return;
   }
-  if(!(await gbCheckCartStockV17())){alert("Stock unavailable or cart quantity exceeds stock. Please update your cart.");return;}
-  // Always fetch live Firestore settings before opening checkout.
-  if (!(await gbRefreshDeliverySettingsTEST())) {
+  const [stockOK, deliveryOK] = await Promise.all([gbCheckCartStockV17(), gbRefreshDeliverySettingsTEST()]);
+  if(!stockOK){alert("Stock unavailable or cart quantity exceeds stock. Please update your cart.");return;}
+  if (!deliveryOK) {
     alert('Checkout unavailable: delivery settings could not be loaded. Please sign in and try again.');
     return;
   }
@@ -1605,7 +1605,7 @@ async function gbCheckoutAuthPreflightTEST(user) {
     return {ok:false, reason:'Verified Firebase mobile login required.'};
   }
   try {
-    const result = await user.getIdTokenResult(true);
+    const result = await user.getIdTokenResult();
     const provider = result?.claims?.firebase?.sign_in_provider || 'unknown';
     if (provider !== 'phone' && provider !== 'password') {
       return {ok:false, reason:'Unsupported Firebase sign-in provider: '+provider+'. Order was NOT sent.'};
@@ -1668,7 +1668,7 @@ async function gbRetrySamePendingTEST(){
   if(btn){btn.disabled=true;btn.textContent='Retrying same request…';}
   try{
     const transport=await gbSendTestOrderTransport(order);
-    $('#checkoutStatus').textContent='Preview order request attempted via '+transport+' (GB-'+requestId+'). Save is NOT confirmed; checking securely. Do not send again.';
+    $('#checkoutStatus').textContent='Order request attempted via '+transport+' (GB-'+requestId+'). Save is NOT confirmed; checking securely. Do not send again.';
   }catch(e){
     $('#checkoutStatus').textContent='Network error while retrying GB-'+requestId+'. Save status unknown; check My Orders or contact support.';
   }finally{
@@ -1695,7 +1695,7 @@ function showPendingCheckout(order,totals){
   btn.disabled=false;
   btn.textContent='Check order status again';
   $('#checkoutStatus').style.color='#8a4900';
-  $('#checkoutStatus').textContent='Preview order request sent. Check My Orders or contact support to confirm it was saved. Do NOT submit twice or pay again. Request ID: GB-'+order.requestId;
+  $('#checkoutStatus').textContent='Order request sent. Check My Orders or contact support to confirm it was saved. Do NOT submit twice or pay again. Request ID: GB-'+order.requestId;
   $('#checkoutWhatsApp').hidden=true; // Never send an unconfirmed TEST order to business WhatsApp.
   btn.textContent='Check order status again';
   btn.onclick=checkPendingTestOrder;
@@ -1722,13 +1722,21 @@ function showPendingCheckout(order,totals){
     void checkPendingTestOrder();
   }else{
     $('#checkoutStatus').textContent='Your order will be confirmed after successful verification. Please do not submit twice.';$('#checkoutStatus').style.color='#8a4900';
-    const btn=$('#placeOrder');btn.disabled=CHECKOUT_DEMO_MODE;btn.textContent=CHECKOUT_DEMO_MODE ? 'Checkout temporarily unavailable' : 'Submit preview order';
+    const btn=$('#placeOrder');btn.disabled=CHECKOUT_DEMO_MODE;btn.textContent=CHECKOUT_DEMO_MODE ? 'Checkout temporarily unavailable' : 'Submit Order';
     btn.onclick=submitCheckoutOrder;
     const retry=document.getElementById('gbRetryPendingTEST'); if(retry) retry.hidden=true;
     $('#checkoutWhatsApp').hidden=true;
   }
 }
+let gbSubmitBusyStage1=false;
 async function submitCheckoutOrder(){
+  if(gbSubmitBusyStage1)return;
+  gbSubmitBusyStage1=true;
+  const started=performance.now();
+  try { await gbSubmitCheckoutStage1_(); }
+  finally { gbSubmitBusyStage1=false; console.info('GB checkout submission transport ms',Math.round(performance.now()-started)); }
+}
+async function gbSubmitCheckoutStage1_(){
   if(!window.gbCartReady){alert("Cart is loading. Please try again.");return;}
   if(CHECKOUT_DEMO_MODE || !window.gbCheckoutVerifiedUser)return;
   if(checkoutPending){
@@ -1736,8 +1744,9 @@ async function submitCheckoutOrder(){
     return;
   }
   const form=$('#checkoutForm');if(!form.reportValidity())return;
-  if(!(await gbCheckCartStockV17())){alert('Stock changed. Please update your cart.');return;}
-  if (!(await gbRefreshDeliverySettingsTEST())) {
+  const [stockOK, deliveryOK] = await Promise.all([gbCheckCartStockV17(), gbRefreshDeliverySettingsTEST()]);
+  if(!stockOK){alert('Stock changed. Please update your cart.');return;}
+  if (!deliveryOK) {
     alert('Order unavailable: delivery settings could not be loaded. Please try again.');
     return;
   }
@@ -1800,7 +1809,7 @@ async function submitCheckoutOrder(){
   const preflight=await gbCheckoutAuthPreflightTEST(verifiedUser);
   if(!preflight.ok){gbCheckoutBlockedTEST(preflight.reason);return;}
   let idToken;
-  try{idToken=await verifiedUser.getIdToken(true)}
+  try{idToken=await verifiedUser.getIdToken()}
   catch(e){$('#checkoutStatus').textContent='Firebase session expired. Sign in again.';return}
   const order={idToken,requestId:makeRequestId(),name:String(fd.get('name')).trim(),mobile:String(fd.get('mobile')).trim(),address:String(fd.get('address')).trim(),landmark:String(fd.get('landmark')).trim(),pin:String(fd.get('pin')).trim(),note,payment:String(fd.get('payment')),utr:String(fd.get('utr')||'').trim(),website:String(fd.get('website')||''),items:cart.map(i=>({name:i.name,qty:i.qty,count:i.count||1}))};
   if(order.website)return;
@@ -1829,7 +1838,7 @@ async function submitCheckoutOrder(){
   }catch(e){}
   try{
     const transport=await gbSendTestOrderTransport(order);
-    $('#checkoutStatus').textContent='Preview order request attempted via '+transport+'. Checking saved order; browser cannot confirm a no-cors response.';
+    $('#checkoutStatus').textContent='Order request attempted via '+transport+'. Checking saved order; browser cannot confirm a no-cors response.';
     // The existing public GET endpoint intentionally refuses order lookup.
     // A no-cors POST cannot prove an order was saved; never show false confirmation.
     showPendingCheckout(order,totals);
