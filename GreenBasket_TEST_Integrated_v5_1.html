@@ -1980,7 +1980,7 @@ setInterval(()=>{if(!document.hidden&&!cartOpen)gbRefreshCatalog(true);},60000);
 </style><dialog id="gbProfileDialog" aria-labelledby="gbProfileTitle"><aside class="gb-profile-side"><b>greenbasket4u</b><button type="button" id="gbSideProfile">My profile</button><button type="button" id="gbSideAddresses">My addresses</button><button type="button" id="gbSideClose">Return to shopping</button></aside><div class="gb-profile-main"><header><h2 id="gbProfileTitle">My profile</h2><button id="gbProfileClose" type="button" aria-label="Close profile">✕</button></header><p>Manage your personal details and delivery addresses.</p><form id="gbNameForm" class="gb-account-card"><div class="gb-profile-avatar" aria-hidden="true">♙</div><label>Full name<input name="fullName" required maxlength="100" autocomplete="name"></label><label>Verified mobile<input id="gbProfilePhone" readonly></label><button class="primary">Save name</button></form><div class="gb-address-heading" id="gbAddressHeading"><div><h2>Saved addresses</h2><p>Choose a default address for faster checkout.</p></div><button id="gbAddAddress" class="primary" type="button">+ Add address</button></div><form id="gbAddressEditor" hidden><label>Address type<select name="label"><option>Home</option><option>Work</option><option>Other</option></select></label><label>Recipient name<input name="name" required maxlength="100"></label><label>Delivery contact<input name="phone" required pattern="[6-9][0-9]{9}" maxlength="10" inputmode="tel"></label><label>House / flat<input name="house" required maxlength="120"></label><label>Street / area<input name="street" required maxlength="200"></label><label>Landmark<input name="landmark" maxlength="150"></label><label>City<input name="city" required maxlength="80"></label><label>PIN code<input name="pinCode" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric"></label><button class="primary">Save address</button><button type="button" id="gbCancelAddress">Cancel</button></form><div id="gbAddressList"></div><p id="gbProfileStatus" role="status"></p></div></dialog>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
-import {getAuth,initializeRecaptchaConfig,signInWithPhoneNumber,onAuthStateChanged,signOut,setPersistence,inMemoryPersistence,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,updatePassword,updateProfile} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
+import {getAuth,initializeRecaptchaConfig,RecaptchaVerifier,signInWithPhoneNumber,onAuthStateChanged,signOut,setPersistence,inMemoryPersistence,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,updatePassword,updateProfile} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 
 
 import {getFirestore,collection,query,where,onSnapshot,getDocs,doc,setDoc,writeBatch,runTransaction,arrayUnion,arrayRemove,getDoc} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
@@ -2175,7 +2175,12 @@ el('gbSignupGetOtp').onclick=async()=>{
   signupConfirmation=null;signupVerified=false;signupPhone='';
   el('gbSignupPassword').disabled=true;el('gbSignupConfirm').disabled=true;signupSubmit.disabled=true;
   el('gbSignupOtp').disabled=true;el('gbSignupOtp').value='';
-  signupConfirmation=await signInWithPhoneNumber(signupAuth,'+91'+phone);
+  if(!signupVerifier){
+   signupVerifier=new RecaptchaVerifier(signupAuth,'gbSignupRecaptcha',{
+    size:'normal','expired-callback':()=>signupStatus('reCAPTCHA expired. Request OTP again.')
+   });
+  }
+  signupConfirmation=await signInWithPhoneNumber(signupAuth,'+91'+phone,signupVerifier);
   signupPhone=phone;el('gbSignupOtp').disabled=false;
   signupStatus('Verification code requested. Enter your assigned verification code.');
  }catch(e){
