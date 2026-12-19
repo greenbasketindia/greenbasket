@@ -1728,12 +1728,21 @@ function showPendingCheckout(order,totals){
     $('#checkoutWhatsApp').hidden=true;
   }
 }
+  // GB_STAGE5_2: Checkout performance instrumentation
+let gbCheckoutPerfStage52 = null;
+
+function gbPerfLogStage52_(stage, started) {
+  console.info(
+    'GB_STAGE5_2 ' + stage +
+    ' ms=' + Math.round(performance.now() - started)
+  );
+}
 let gbSubmitBusyStage1=false;
 async function submitCheckoutOrder(){
   if(gbSubmitBusyStage1)return;
   gbSubmitBusyStage1=true;
   const started=performance.now();
-  try { await gbSubmitCheckoutStage1_(); }
+  try { await gbSubmitCheckoutStage1_(started); }
   finally { gbSubmitBusyStage1=false; console.info('GB checkout submission transport ms',Math.round(performance.now()-started)); }
 }
 async function gbSubmitCheckoutStage1_(){
