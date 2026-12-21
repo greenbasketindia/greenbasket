@@ -985,7 +985,57 @@ function gbStockFitsV17(p,items){
  for(const i of items){if(i.name!==p.name)continue;const n=qtyAmount(i.qty,p.inv.unit);if(!(n>0)||!Number.isSafeInteger(i.count)||i.count<1||Math.abs(n*scale-Math.round(n*scale))>1e-7)return false;demand+=Math.round(n*scale)*i.count;}
  return Number.isSafeInteger(demand)&&demand<=Math.round(p.inv.available*scale);
 }
-async function gbCheckCartStockV17(){await gbStockSnapshotV17(PRODUCTS);renderGrid();renderCart();return cart.length>0&&cart.every(i=>gbStockFitsV17(findProduct(i.name),cart));}
+// GB_STAGE5_4: one-use advisory snapshot; server remains authoritative.
+const GB_STOCK_REUSE_STAGE54 = true;
+const GB_STOCK_MAX_AGE_STAGE54 = 15000;
+let gbStockPrepared54 = null, gbStockFlight54 = null, gbStockEpoch54 = 0;
+function gbInvalidateStock54_(){ gbStockPrepared54=null; gbStockEpoch54++; }
+function gbStockKey54_(){
+ return JSON.stringify(cart.map(i=>[i.name,i.qty,i.count]));
+}
+function gbStockContext54_(){
+ return {user:window.gbCheckoutVerifiedUser, key:gbStockKey54_(), products:PRODUCTS, epoch:gbStockEpoch54};
+}
+function gbStockSame54_(c){
+ return !!c.user?.uid && c.user===window.gbCheckoutVerifiedUser && window.gbCartReady===true &&
+ c.key===gbStockKey54_() && c.products===PRODUCTS && c.epoch===gbStockEpoch54;
+}
+function gbStockFitsCart54_(){return cart.length>0&&cart.every(i=>gbStockFitsV17(findProduct(i.name),cart));}
+async function gbCheckCartStockV17(phase='fresh'){
+ const c=gbStockContext54_();
+ const saved=gbStockPrepared54;
+ if(phase==='submit'){
+  gbStockPrepared54=null;
+  if(GB_STOCK_REUSE_STAGE54 && saved && gbStockSame54_(saved.context) &&
+     performance.now()-saved.started<=GB_STOCK_MAX_AGE_STAGE54 &&
+     !gbStockFlight54 && gbStockFitsCart54_()){
+   console.info('GB_STAGE5_4 stock_mode=REUSED');return true;
+  }
+ }
+ if(gbStockFlight54){
+  const prior=gbStockFlight54;
+  await prior.promise;
+  if(!gbStockSame54_(c))return false;
+  if(prior.context.user===c.user && prior.context.key===c.key && prior.context.products===c.products && prior.context.epoch===c.epoch && prior.ok && gbStockFitsCart54_()){
+   console.info('GB_STAGE5_4 stock_mode=JOINED');return true;
+  }
+  return gbCheckCartStockV17(phase);
+ }
+ gbStockPrepared54=null;
+ const flight={context:c,started:performance.now(),ok:false,promise:null};
+ gbStockFlight54=flight;
+ flight.promise=(async()=>{
+  try{
+   const loaded=await gbStockSnapshotV17(c.products);
+   renderGrid();renderCart();
+   flight.ok=loaded===true && gbStockSame54_(c) && gbStockFitsCart54_();
+   if(phase==='checkout_open' && flight.ok)gbStockPrepared54={context:c,started:flight.started};
+   console.info('GB_STAGE5_4 stock_mode=FRESH');
+   return flight.ok;
+  }finally{if(gbStockFlight54===flight)gbStockFlight54=null;}
+ })();
+ return flight.promise;
+}
 
 async function loadProducts(refresh=false){
   try{
@@ -1272,6 +1322,7 @@ async function gbMeasurePrecheckStage54_(phase, name, check) {
   }
 }
 async function checkoutOpen(){
+  gbInvalidateStock54_();
   if(!window.gbCartReady){alert("Cart is loading. Please try again.");return;}
   if(!window.gbCheckoutVerifiedUser || !window.gbCheckoutVerifiedUser.phoneNumber){
     if(typeof window.gbRequireCheckoutLogin==='function') window.gbRequireCheckoutLogin();
@@ -1280,7 +1331,7 @@ async function checkoutOpen(){
   }
   const prechecksStarted52 = performance.now();
 const [stockOK, deliveryOK] = await Promise.all([
-  gbMeasurePrecheckStage54_('checkout_open', 'stock', gbCheckCartStockV17),
+  gbMeasurePrecheckStage54_('checkout_open', 'stock', ()=>gbCheckCartStockV17('checkout_open')),
   gbMeasurePrecheckStage54_('checkout_open', 'delivery', gbRefreshDeliverySettingsTEST)
 ]);
 gbPerfLogStage52_('checkout_open_prechecks', prechecksStarted52);
@@ -1306,7 +1357,7 @@ document.getElementById('checkout').classList.remove('confirmed');
 setInterval(() => {
   if (!document.hidden && $('#checkout').classList.contains('show') && !checkoutPending && gbDeliverySettingsTEST) gbRenderCouponPreviewTEST();
 }, 15000);
-function checkoutClose(){ $('#checkoutOv').classList.remove('show');$('#checkout').classList.remove('show');$('#checkout').setAttribute('aria-hidden','true');document.body.classList.remove('lock'); }
+function checkoutClose(){ gbInvalidateStock54_(); $('#checkoutOv').classList.remove('show');$('#checkout').classList.remove('show');$('#checkout').setAttribute('aria-hidden','true');document.body.classList.remove('lock'); }
 function makeRequestId(){
   const b=new Uint8Array(16);crypto.getRandomValues(b);
   return 'WEB_'+Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
@@ -1923,8 +1974,9 @@ async function gbSubmitCheckoutStage1_(started){
     return;
   }
   const form=$('#checkoutForm');if(!form.reportValidity())return;
-  const prechecksStarted52 = performance.now();  const [stockOK, deliveryOK] = await Promise.all([   gbMeasurePrecheckStage54_('submit', 'stock', gbCheckCartStockV17),   gbMeasurePrecheckStage54_('submit', 'delivery', gbRefreshDeliverySettingsTEST) ]);  gbPerfLogStage52_('prechecks', prechecksStarted52);
-  if(!stockOK){alert('Stock changed. Please update your cart.');return;}
+  const submitContext54=gbStockContext54_();
+  const prechecksStarted52 = performance.now();  const [stockOK, deliveryOK] = await Promise.all([   gbMeasurePrecheckStage54_('submit', 'stock', ()=>gbCheckCartStockV17('submit')),   gbMeasurePrecheckStage54_('submit', 'delivery', gbRefreshDeliverySettingsTEST) ]);  gbPerfLogStage52_('prechecks', prechecksStarted52);
+  if(!stockOK||!gbStockSame54_(submitContext54)||!gbStockFitsCart54_()){alert('Stock changed. Please update your cart.');return;}
   if (!deliveryOK) {
     alert('Order unavailable: delivery settings could not be loaded. Please try again.');
     return;
@@ -1990,6 +2042,7 @@ async function gbSubmitCheckoutStage1_(started){
   let idToken;
   try {   const tokenStarted52 = performance.now();    idToken = await verifiedUser.getIdToken();    gbPerfLogStage52_('submit_token', tokenStarted52); }
   catch(e){$('#checkoutStatus').textContent='Firebase session expired. Sign in again.';return}
+  if(!gbStockSame54_(submitContext54)||!gbStockFitsCart54_()){alert('Cart or session changed. Please retry.');return;}
   const order={idToken,requestId:makeRequestId(),name:String(fd.get('name')).trim(),mobile:String(fd.get('mobile')).trim(),address:String(fd.get('address')).trim(),landmark:String(fd.get('landmark')).trim(),pin:String(fd.get('pin')).trim(),note,payment:String(fd.get('payment')),utr:String(fd.get('utr')||'').trim(),website:String(fd.get('website')||''),items:cart.map(i=>({name:i.name,qty:i.qty,count:i.count||1}))};
   if(order.website)return;
   if (GB_TEST_COUPON_ORDER_SUBMISSION_ENABLED && gbCouponPreviewTEST) {
@@ -2298,11 +2351,12 @@ window.gbLoadCheckoutAddresses=async()=>{const u=auth.currentUser;if(!u)return;c
 
 let gbCartStop,gbFavStop,gbSyncRevision=0;
 function gbBindShopping(u){
+ gbInvalidateStock54_();
  const rev=++gbSyncRevision;gbCartStop?.();gbFavStop?.();window.gbCartReady=false;cart=[];note='';el('cnote').value='';gbFavorites.clear();gbFavoritesOnly=false;renderCart();renderGrid();
  if(!u)return;
  const db=getFirestore(auth.app),base=collection(db,'users',u.uid,'cart'),cr=doc(base,'current'),fr=doc(db,'users',u.uid,'favorites','current');
  const valid=()=>rev===gbSyncRevision&&auth.currentUser?.uid===u.uid;
- gbCartStop=onSnapshot(cr,s=>{if(!valid())return;cart=Object.entries(s.data()?.items||{}).filter(([k,v])=>Number.isSafeInteger(v)&&v>0).map(([k,count])=>{const i=k.lastIndexOf('::');return {name:i<0?k:k.slice(0,i),qty:i<0?(findProduct(k)?.options[findProduct(k)?.def]||''):k.slice(i+2),count};});window.gbCartReady=!s.metadata.fromCache;renderCart();renderGrid();},e=>{window.gbCartReady=false;announce('Cart sync unavailable');});
+ gbCartStop=onSnapshot(cr,s=>{if(!valid())return;const oldStockKey54=gbStockKey54_();cart=Object.entries(s.data()?.items||{}).filter(([k,v])=>Number.isSafeInteger(v)&&v>0).map(([k,count])=>{const i=k.lastIndexOf('::');return {name:i<0?k:k.slice(0,i),qty:i<0?(findProduct(k)?.options[findProduct(k)?.def]||''):k.slice(i+2),count};});window.gbCartReady=!s.metadata.fromCache;if(!window.gbCartReady||oldStockKey54!==gbStockKey54_())gbInvalidateStock54_();renderCart();renderGrid();},e=>{window.gbCartReady=false;gbInvalidateStock54_();announce('Cart sync unavailable');});
  gbFavStop=onSnapshot(fr,s=>{if(valid()){gbFavorites=new Set((s.data()?.items||[]).filter(x=>typeof x==='string'));renderGrid();}},()=>announce('Favourites unavailable'));
  window.gbToggleFavorite=async name=>{if(!valid())return;try{await setDoc(fr,{items:gbFavorites.has(name)?arrayRemove(name):arrayUnion(name)},{merge:true});}catch(e){announce('Could not save favourite');}};
  window.gbCartChange=async(action,key,qty)=>{if(!valid()||!window.gbCartReady){alert('Please wait for cart synchronization.');return;}try{await runTransaction(db,async tx=>{const s=await tx.get(cr);if(!valid())throw Error('Account changed');const items=Object.assign(Object.create(null),s.data()?.items||{});if(action==='clear'){for(const k of Object.keys(items))delete items[k];}else if(action==='remove'){delete items[key];}else if(action==='dec'){if((items[key]||0)>1)items[key]--;else delete items[key];}else if(action==='add'){const j=key.lastIndexOf('::'),p=findProduct(key.slice(0,j));if(!p?.available||!p.options.includes(key.slice(j+2))||!gbPackPrice(p,key.slice(j+2))||(p.stock!=null&&Object.entries(items).filter(([k])=>k.startsWith(p.name+"::")).reduce((n,[,v])=>n+Number(v),0)>=p.stock))throw Error('Unavailable product');items[key]=(items[key]||0)+1;}else if(action==='move'){const j=key.lastIndexOf('::'),p=findProduct(key.slice(0,j));if(!p?.available||!p.options.includes(qty)||!gbPackPrice(p,qty))throw Error('Invalid quantity');const next=p.name+'::'+qty;if(next!==key&&items[key]){items[next]=(items[next]||0)+items[key];delete items[key];}}if(action==='add'||action==='move'){const name=key.slice(0,key.lastIndexOf('::'));const proposed=Object.entries(items).filter(([k])=>k.startsWith(name+'::')).map(([k,count])=>({name,qty:k.slice(name.length+2),count}));if(!gbStockFitsV17(findProduct(name),proposed))throw Error('Insufficient stock');}if(s.exists())tx.update(cr,{items});else tx.set(cr,{items});});}catch(e){alert('Cart could not be updated. Please retry.');}};
