@@ -1263,6 +1263,14 @@ function syncVerifiedCheckoutPhone(){
   input.value=user?.phoneNumber ? user.phoneNumber.replace(/\D/g,'').slice(-10) : '';
   input.readOnly=true;
 }
+// GB_STAGE5_4: timing only; preserve fresh checks and rejection behavior.
+async function gbMeasurePrecheckStage54_(phase, name, check) {
+  const started = performance.now();
+  try { return await check(); }
+  finally {
+    console.info('GB_STAGE5_4 '+phase+'_'+name+' ms='+Math.round(performance.now()-started));
+  }
+}
 async function checkoutOpen(){
   if(!window.gbCartReady){alert("Cart is loading. Please try again.");return;}
   if(!window.gbCheckoutVerifiedUser || !window.gbCheckoutVerifiedUser.phoneNumber){
@@ -1272,8 +1280,8 @@ async function checkoutOpen(){
   }
   const prechecksStarted52 = performance.now();
 const [stockOK, deliveryOK] = await Promise.all([
-  gbCheckCartStockV17(),
-  gbRefreshDeliverySettingsTEST()
+  gbMeasurePrecheckStage54_('checkout_open', 'stock', gbCheckCartStockV17),
+  gbMeasurePrecheckStage54_('checkout_open', 'delivery', gbRefreshDeliverySettingsTEST)
 ]);
 gbPerfLogStage52_('checkout_open_prechecks', prechecksStarted52);
   if(!stockOK){alert("Stock unavailable or cart quantity exceeds stock. Please update your cart.");return;}
@@ -1915,7 +1923,7 @@ async function gbSubmitCheckoutStage1_(started){
     return;
   }
   const form=$('#checkoutForm');if(!form.reportValidity())return;
-  const prechecksStarted52 = performance.now();  const [stockOK, deliveryOK] = await Promise.all([   gbCheckCartStockV17(),   gbRefreshDeliverySettingsTEST() ]);  gbPerfLogStage52_('prechecks', prechecksStarted52);
+  const prechecksStarted52 = performance.now();  const [stockOK, deliveryOK] = await Promise.all([   gbMeasurePrecheckStage54_('submit', 'stock', gbCheckCartStockV17),   gbMeasurePrecheckStage54_('submit', 'delivery', gbRefreshDeliverySettingsTEST) ]);  gbPerfLogStage52_('prechecks', prechecksStarted52);
   if(!stockOK){alert('Stock changed. Please update your cart.');return;}
   if (!deliveryOK) {
     alert('Order unavailable: delivery settings could not be loaded. Please try again.');
