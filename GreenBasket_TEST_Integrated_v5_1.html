@@ -1890,7 +1890,9 @@ async function gbSubmitCheckoutStage1_(started){
     sessionStorage.setItem(CHECKOUT_REQUEST_KEY, JSON.stringify({order:storedOrder,totals,coupon:couponSnapshot}));
   }catch(e){}
   try{
-    const transportStarted52 = performance.now();  const transport=await gbSendTestOrderTransport(order);  gbPerfLogStage52_('retry_transport', transportStarted52);
+    const transportStarted52 = performance.now();
+const transport=await gbSendTestOrderTransport(order);
+gbPerfLogStage52_('transport', transportStarted52);
     $('#checkoutStatus').textContent='Order request attempted via '+transport+'. Checking saved order; browser cannot confirm a no-cors response.';
     // The existing public GET endpoint intentionally refuses order lookup.
     // A no-cors POST cannot prove an order was saved; never show false confirmation.
