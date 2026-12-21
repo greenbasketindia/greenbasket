@@ -1000,15 +1000,24 @@ function gbStockSame54_(c){
  return !!c.user?.uid && c.user===window.gbCheckoutVerifiedUser && window.gbCartReady===true &&
  c.key===gbStockKey54_() && c.products===PRODUCTS && c.epoch===gbStockEpoch54;
 }
+// Stage 5.4.12: require both clocks to agree that the snapshot is fresh.
+function gbStockAge5412_(saved){
+ const mono=performance.now()-saved?.started;
+ const wall=Date.now()-saved?.wallStarted;
+ const valid=Number.isFinite(mono)&&Number.isFinite(wall)&&mono>=0&&wall>=0;
+ const age=valid?Math.max(mono,wall):Infinity;
+ return {age,valid,fresh:valid&&age<GB_STOCK_MAX_AGE_STAGE54};
+}
 function gbStockFitsCart54_(){return cart.length>0&&cart.every(i=>gbStockFitsV17(findProduct(i.name),cart));}
 async function gbCheckCartStockV17(phase='fresh'){
  const c=gbStockContext54_();
  const saved=gbStockPrepared54;
  if(phase==='submit'){
   gbStockPrepared54=null;
-  if(GB_STOCK_REUSE_STAGE54 && saved && gbStockSame54_(saved.context) &&
-     performance.now()-saved.started<=GB_STOCK_MAX_AGE_STAGE54 &&
-     !gbStockFlight54 && gbStockFitsCart54_()){
+  const age=gbStockAge5412_(saved);
+  const reason=!GB_STOCK_REUSE_STAGE54?'DISABLED':!saved?'NO_SNAPSHOT':!age.valid?'INVALID_CLOCK':!age.fresh?'EXPIRED':!gbStockSame54_(saved.context)?'CONTEXT_CHANGED':gbStockFlight54?'IN_FLIGHT':!gbStockFitsCart54_()?'STOCK_CHANGED':'VALID';
+  console.info('GB_STAGE5_4 snapshot_age_ms='+(age.valid?Math.round(age.age):'INVALID')+' reason='+reason);
+  if(reason==='VALID'){
    console.info('GB_STAGE5_4 stock_mode=REUSED');return true;
   }
  }
@@ -1016,20 +1025,23 @@ async function gbCheckCartStockV17(phase='fresh'){
   const prior=gbStockFlight54;
   await prior.promise;
   if(!gbStockSame54_(c))return false;
-  if(prior.context.user===c.user && prior.context.key===c.key && prior.context.products===c.products && prior.context.epoch===c.epoch && prior.ok && gbStockFitsCart54_()){
+  if(prior.context.user===c.user && prior.context.key===c.key && prior.context.products===c.products && prior.context.epoch===c.epoch && prior.ok && gbStockAge5412_(prior).fresh && gbStockFitsCart54_()){
    console.info('GB_STAGE5_4 stock_mode=JOINED');return true;
   }
   return gbCheckCartStockV17(phase);
  }
  gbStockPrepared54=null;
- const flight={context:c,started:performance.now(),ok:false,promise:null};
+ const flight={context:c,started:performance.now(),wallStarted:Date.now(),ok:false,promise:null};
  gbStockFlight54=flight;
  flight.promise=(async()=>{
   try{
    const loaded=await gbStockSnapshotV17(c.products);
    renderGrid();renderCart();
    flight.ok=loaded===true && gbStockSame54_(c) && gbStockFitsCart54_();
-   if(phase==='checkout_open' && flight.ok)gbStockPrepared54={context:c,started:flight.started};
+   if(phase==='checkout_open' && flight.ok && gbStockAge5412_(flight).fresh){
+    gbStockPrepared54={context:c,started:flight.started,wallStarted:flight.wallStarted};
+    console.info('GB_STAGE5_4 snapshot_created age_ms='+Math.round(gbStockAge5412_(flight).age));
+   }
    console.info('GB_STAGE5_4 stock_mode=FRESH');
    return flight.ok;
   }finally{if(gbStockFlight54===flight)gbStockFlight54=null;}
