@@ -1312,7 +1312,129 @@ $('#checkoutForm').addEventListener('change',()=>{const upi=$('#checkoutForm').e
 /* TEST only: nonce-bound, Firebase-authenticated verification via Apps Script HTMLService. */
 window.GB_TEST_BUILD = "V6.0.2-domain-integration-TEST";
 let gbVerificationInProgress = false;
-function verifySavedOrder(requestId) {
+// GB_STAGE5_3: prepare only the verification page, never submit an order here.
+const GB_ADVANCE_IFRAME_STAGE53 = true;
+let gbPreparedVerificationStage53 = null;
+function gbDiscardPreparedVerificationStage53_() {
+  const p = gbPreparedVerificationStage53;
+  gbPreparedVerificationStage53 = null;
+  if (p) p.dispose();
+}
+function gbPrepareVerificationStage53_(requestId, user) {
+  gbDiscardPreparedVerificationStage53_();
+  if (!GB_ADVANCE_IFRAME_STAGE53 || !user?.uid ||
+      window.gbCheckoutVerifiedUser?.uid !== user.uid ||
+      !/^[a-zA-Z0-9_-]{16,100}$/.test(requestId)) return;
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    x => x.toString(16).padStart(2, "0")).join("");
+  const frame = document.createElement("iframe");
+  frame.title = "greenbasket4u order verification";
+  frame.hidden = true;
+  frame.setAttribute("aria-hidden", "true");
+  frame.src = GB_TEST_ORDERS_URL + "?action=orderVerificationTest&nonce=" + encodeURIComponent(nonce);
+  let trustedSource = null, trustedOrigin = null, timer, sent = false, closed = false;
+  let resolveReady, resolveResult, responseStarted = 0;
+  const ready = new Promise(r => { resolveReady = r; });
+  const result = new Promise(r => { resolveResult = r; });
+  const started = performance.now();
+  const p = {requestId, uid:user.uid, transportComplete:false, ready, result,
+    get closed(){return closed;}, get isReady(){return !!trustedSource && !closed;},
+    dispose: () => finish(false), send};
+  function validSession(){
+    return window.gbCheckoutVerifiedUser?.uid === p.uid &&
+      checkoutPending?.order?.requestId === requestId;
+  }
+  function finish(value){
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    window.removeEventListener("message", onMessage);
+    frame.remove();
+    if (gbPreparedVerificationStage53 === p) gbPreparedVerificationStage53 = null;
+    resolveReady(false);
+    resolveResult(value || false);
+  }
+  function onMessage(event){
+    if (closed || !validSession()) return;
+    const data = event.data;
+    if (!data || typeof data !== "object" || data.nonce !== nonce) return;
+    let origin;
+    try { origin = new URL(event.origin); } catch (_) { return; }
+    if (origin.protocol !== "https:" || !origin.hostname.endsWith("-script.googleusercontent.com")) return;
+    if (!event.source || event.source === window) return;
+    let sender = event.source, belongs = false;
+    try {
+      for (let depth = 0; sender && depth < 12; depth++) {
+        if (sender === frame.contentWindow) { belongs = true; break; }
+        const parent = sender.parent;
+        if (parent === sender || parent === window) break;
+        sender = parent;
+      }
+    } catch (_) { return; }
+    if (!belongs) return;
+    if (data.type === "GREEN_BASKET_TEST_READY" && !trustedSource && !sent) {
+      trustedSource = event.source;
+      trustedOrigin = event.origin;
+      console.info('GB_STAGE5_3 preload_ready ms=' + Math.round(performance.now()-started));
+      resolveReady(true);
+      return;
+    }
+    if (sent && data.type === "GREEN_BASKET_VERIFY_RESULT" &&
+        event.source === trustedSource && event.origin === trustedOrigin && data.requestId === requestId) {
+      gbPerfLogStage52_('verify_response', responseStarted);
+      console.info('GB_STAGE5_2 verified=' + (data.verified === true));
+      finish(data.verified === true ? {receipt:data.receipt || null} : false);
+    }
+  }
+  function send(idToken){
+    if (closed || sent || !p.transportComplete || !trustedSource || !validSession() ||
+        typeof idToken !== 'string' || idToken.length < 100 || idToken.length > 10000) return false;
+    sent = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => finish(false), 15000);
+    responseStarted = performance.now();
+    try {
+      trustedSource.postMessage({type:"GREEN_BASKET_VERIFY_ORDER", nonce, requestId, idToken}, trustedOrigin);
+      return true;
+    } catch (_) { finish(false); return false; }
+  }
+  gbPreparedVerificationStage53 = p;
+  window.addEventListener("message", onMessage);
+  timer = setTimeout(() => finish(false), 30000);
+  try { document.body.appendChild(frame); } catch (_) { finish(false); }
+}
+async function verifySavedOrder(requestId) {
+  const user = window.gbCheckoutVerifiedUser;
+  const p = gbPreparedVerificationStage53;
+  if (!user?.uid || checkoutPending?.order?.requestId !== requestId) return false;
+  if (p && GB_ADVANCE_IFRAME_STAGE53 && p.requestId === requestId && p.uid === user.uid && p.transportComplete && !p.closed) {
+    const waitStarted = performance.now();
+    // If preparation is not ready after transport, allow a short grace period.
+    let waitTimer;
+    const ready = await Promise.race([p.ready, new Promise(r => {waitTimer=setTimeout(()=>r(false), 1500);})]);
+    clearTimeout(waitTimer);
+    console.info('GB_STAGE5_3 preload_wait ms=' + Math.round(performance.now()-waitStarted));
+    if (ready && p.isReady && window.gbCheckoutVerifiedUser?.uid === user.uid && checkoutPending?.order?.requestId === requestId) {
+      let token;
+      try {
+        const started = performance.now();
+        token = await user.getIdToken();
+        gbPerfLogStage52_('verify_token', started);
+        if (p.send(token)) {
+          token = null;
+          console.info('GB_STAGE5_3 verification_mode=PRELOADED');
+          const result = await p.result;
+          return window.gbCheckoutVerifiedUser?.uid === user.uid && checkoutPending?.order?.requestId === requestId ? result : false;
+        }
+      } catch (_) {} finally { token = null; }
+    }
+  }
+  gbDiscardPreparedVerificationStage53_();
+  if (window.gbCheckoutVerifiedUser?.uid !== user.uid || checkoutPending?.order?.requestId !== requestId) return false;
+  console.info('GB_STAGE5_3 verification_mode=SEQUENTIAL');
+  return gbVerifySavedOrderSequentialStage53_(requestId);
+}
+function gbVerifySavedOrderSequentialStage53_(requestId) {
   return new Promise(async resolve => {
     if (!/^[a-zA-Z0-9_-]{16,100}$/.test(String(requestId || ""))) {
       resolve(false); return;
@@ -1890,15 +2012,23 @@ async function gbSubmitCheckoutStage1_(started){
     sessionStorage.setItem(CHECKOUT_REQUEST_KEY, JSON.stringify({order:storedOrder,totals,coupon:couponSnapshot}));
   }catch(e){}
   try{
+    try { gbPrepareVerificationStage53_(order.requestId, verifiedUser); }
+    catch (_) { gbDiscardPreparedVerificationStage53_(); }
     const transportStarted52 = performance.now();
 const transport=await gbSendTestOrderTransport(order);
 gbPerfLogStage52_('transport', transportStarted52);
+    const prepared53 = gbPreparedVerificationStage53;
+    if (prepared53 && prepared53.requestId === order.requestId &&
+        prepared53.uid === window.gbCheckoutVerifiedUser?.uid && transport === 'fetch-opaque') {
+      prepared53.transportComplete = true;
+    } else { gbDiscardPreparedVerificationStage53_(); }
     $('#checkoutStatus').textContent='Order request attempted via '+transport+'. Checking saved order; browser cannot confirm a no-cors response.';
     // The existing public GET endpoint intentionally refuses order lookup.
     // A no-cors POST cannot prove an order was saved; never show false confirmation.
     showPendingCheckout(order,totals);
     void checkPendingTestOrder();
   }catch(err){
+    gbDiscardPreparedVerificationStage53_();
     showPendingCheckout(order,totals);
     $('#checkoutStatus').textContent='Order request could not be confirmed. Check My Orders or contact support before retrying. '+String(err?.message||err);
   }
@@ -2176,6 +2306,7 @@ onAuthStateChanged(auth,user=>{
  gbListenPromos(currentUser);
  document.body.classList.remove('gb-auth-checking');
  window.gbCheckoutVerifiedUser=currentUser;
+ if (gbPreparedVerificationStage53 && gbPreparedVerificationStage53.uid !== currentUser?.uid) gbDiscardPreparedVerificationStage53_();
  syncVerifiedCheckoutPhone();
  el('gbSessionState').textContent=currentUser?'| Logged in: '+currentUser.phoneNumber:'| Signed out';
  el('gbTestSignOut').hidden=!currentUser;
