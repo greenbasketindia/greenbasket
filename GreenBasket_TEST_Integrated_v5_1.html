@@ -1270,7 +1270,12 @@ async function checkoutOpen(){
     else alert('Firebase login is loading. Please try again.');
     return;
   }
-  const [stockOK, deliveryOK] = await Promise.all([gbCheckCartStockV17(), gbRefreshDeliverySettingsTEST()]);
+  const prechecksStarted52 = performance.now();
+const [stockOK, deliveryOK] = await Promise.all([
+  gbCheckCartStockV17(),
+  gbRefreshDeliverySettingsTEST()
+]);
+gbPerfLogStage52_('checkout_open_prechecks', prechecksStarted52);
   if(!stockOK){alert("Stock unavailable or cart quantity exceeds stock. Please update your cart.");return;}
   if (!deliveryOK) {
     alert('Checkout unavailable: delivery settings could not be loaded. Please sign in and try again.');
@@ -1317,7 +1322,13 @@ function verifySavedOrder(requestId) {
       resolve(false); return;
     }
     let idToken;
-    try { idToken = await user.getIdToken(); }
+    try {
+  const verifyTokenStarted52 = performance.now();
+
+  idToken = await user.getIdToken();
+
+  gbPerfLogStage52_('verify_token', verifyTokenStarted52);
+}
     catch (_) { resolve(false); return; }
 
     const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -1331,7 +1342,10 @@ function verifySavedOrder(requestId) {
     let finished = false;
     let trustedSource = null;
     let trustedOrigin = null;
-    let timer;
+let timer;
+
+let iframeStarted52 = 0;
+let verifyResponseStarted52 = 0;
     function finish(ok) {
       if (finished) return;
       finished = true;
@@ -1367,6 +1381,9 @@ function verifySavedOrder(requestId) {
       if (data.type === "GREEN_BASKET_TEST_READY" && !trustedSource) {
         trustedSource = event.source;
         trustedOrigin = event.origin;
+        gbPerfLogStage52_('iframe_ready', iframeStarted52);
+
+verifyResponseStarted52 = performance.now();
         event.source.postMessage({
           type: "GREEN_BASKET_VERIFY_ORDER", nonce, requestId, idToken
         }, event.origin);
@@ -1375,12 +1392,22 @@ function verifySavedOrder(requestId) {
       if (data.type === "GREEN_BASKET_VERIFY_RESULT" &&
           event.source === trustedSource && event.origin === trustedOrigin &&
           data.requestId === requestId) {
+        gbPerfLogStage52_(
+  'verify_response',
+  verifyResponseStarted52
+);
+
+console.info(
+  'GB_STAGE5_2 verified=' + (data.verified === true)
+);
         finish(data.verified === true ? {receipt:data.receipt || null} : false);
       }
     }
     window.addEventListener("message", onMessage);
     timer = setTimeout(() => finish(false), 15000);
-    document.body.appendChild(frame);
+    iframeStarted52 = performance.now();
+
+document.body.appendChild(frame);
   });
 }
 async function verifyWithRetries(requestId) {
@@ -1393,7 +1420,20 @@ async function verifyWithRetries(requestId) {
       if (verified) {
         if (checkoutPending?.order?.requestId === requestId) {
           showVerifiedCheckout(requestId, verified.receipt);
-          return true;
+
+if (
+  gbCheckoutPerfStage52 &&
+  gbCheckoutPerfStage52.requestId === requestId
+) {
+  gbPerfLogStage52_(
+    'verified_total',
+    gbCheckoutPerfStage52.started
+  );
+
+  gbCheckoutPerfStage52 = null;
+}
+
+return true;
         }
         return false;
       }
@@ -1667,7 +1707,7 @@ async function gbRetrySamePendingTEST(){
   const btn=$('#gbRetryPendingTEST');
   if(btn){btn.disabled=true;btn.textContent='Retrying same request…';}
   try{
-    const transport=await gbSendTestOrderTransport(order);
+    const transportStarted52 = performance.now();  const transport=await gbSendTestOrderTransport(order);  gbPerfLogStage52_('retry_transport', transportStarted52);
     $('#checkoutStatus').textContent='Order request attempted via '+transport+' (GB-'+requestId+'). Save is NOT confirmed; checking securely. Do not send again.';
   }catch(e){
     $('#checkoutStatus').textContent='Network error while retrying GB-'+requestId+'. Save status unknown; check My Orders or contact support.';
@@ -1745,7 +1785,7 @@ async function submitCheckoutOrder(){
   try { await gbSubmitCheckoutStage1_(started); }
   finally { gbSubmitBusyStage1=false; console.info('GB checkout submission transport ms',Math.round(performance.now()-started)); }
 }
-async function gbSubmitCheckoutStage1_(){
+async function gbSubmitCheckoutStage1_(started){
   if(!window.gbCartReady){alert("Cart is loading. Please try again.");return;}
   if(CHECKOUT_DEMO_MODE || !window.gbCheckoutVerifiedUser)return;
   if(checkoutPending){
@@ -1753,7 +1793,7 @@ async function gbSubmitCheckoutStage1_(){
     return;
   }
   const form=$('#checkoutForm');if(!form.reportValidity())return;
-  const [stockOK, deliveryOK] = await Promise.all([gbCheckCartStockV17(), gbRefreshDeliverySettingsTEST()]);
+  const prechecksStarted52 = performance.now();  const [stockOK, deliveryOK] = await Promise.all([   gbCheckCartStockV17(),   gbRefreshDeliverySettingsTEST() ]);  gbPerfLogStage52_('prechecks', prechecksStarted52);
   if(!stockOK){alert('Stock changed. Please update your cart.');return;}
   if (!deliveryOK) {
     alert('Order unavailable: delivery settings could not be loaded. Please try again.');
@@ -1815,10 +1855,10 @@ async function gbSubmitCheckoutStage1_(){
     $('#checkoutStatus').textContent='Checkout mobile must match verified Firebase number: '+verifiedPhone;
     return;
   }
-  const preflight=await gbCheckoutAuthPreflightTEST(verifiedUser);
+  const authStarted52 = performance.now();  const preflight=await gbCheckoutAuthPreflightTEST(verifiedUser);  gbPerfLogStage52_('auth_preflight', authStarted52);
   if(!preflight.ok){gbCheckoutBlockedTEST(preflight.reason);return;}
   let idToken;
-  try{idToken=await verifiedUser.getIdToken()}
+  try {   const tokenStarted52 = performance.now();    idToken = await verifiedUser.getIdToken();    gbPerfLogStage52_('submit_token', tokenStarted52); }
   catch(e){$('#checkoutStatus').textContent='Firebase session expired. Sign in again.';return}
   const order={idToken,requestId:makeRequestId(),name:String(fd.get('name')).trim(),mobile:String(fd.get('mobile')).trim(),address:String(fd.get('address')).trim(),landmark:String(fd.get('landmark')).trim(),pin:String(fd.get('pin')).trim(),note,payment:String(fd.get('payment')),utr:String(fd.get('utr')||'').trim(),website:String(fd.get('website')||''),items:cart.map(i=>({name:i.name,qty:i.qty,count:i.count||1}))};
   if(order.website)return;
@@ -1840,13 +1880,17 @@ async function gbSubmitCheckoutStage1_(){
     ? {code:gbCouponPreviewTEST.code, discount:gbCouponPreviewTEST.discount}
     : null;
   checkoutPending={order,totals,coupon:couponSnapshot};
+  gbCheckoutPerfStage52 = {
+  requestId: order.requestId,
+  started: started
+};
   try{
     const storedOrder = {...order};
     delete storedOrder.idToken;
     sessionStorage.setItem(CHECKOUT_REQUEST_KEY, JSON.stringify({order:storedOrder,totals,coupon:couponSnapshot}));
   }catch(e){}
   try{
-    const transport=await gbSendTestOrderTransport(order);
+    const transportStarted52 = performance.now();  const transport=await gbSendTestOrderTransport(order);  gbPerfLogStage52_('transport', transportStarted52);
     $('#checkoutStatus').textContent='Order request attempted via '+transport+'. Checking saved order; browser cannot confirm a no-cors response.';
     // The existing public GET endpoint intentionally refuses order lookup.
     // A no-cors POST cannot prove an order was saved; never show false confirmation.
