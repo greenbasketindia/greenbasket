@@ -604,6 +604,20 @@ body.gb-auth-pending .gb-auth-content{
 @media(prefers-reduced-motion:no-preference){#gbSubmitCountdown[data-waiting="true"] .gb-sub-ring{animation:gb-submit-spin 1.3s linear infinite}#gbSubmitCountdown[data-waiting="true"] .gb-sub-inner{animation:gb-submit-spin 1.3s linear infinite reverse}}
 @keyframes gb-submit-spin{to{transform:rotate(360deg)}}
 </style>
+<style id="gb-free-delivery-style">
+#gbFreeDelivery[hidden],#gbFreeDeliveryTrack[hidden],#gbFreeDeliveryAmounts[hidden]{display:none!important}
+#gbFreeDelivery{margin:12px 16px 0;padding:13px 14px;background:#f0f7eb;border:1px solid #d2e4cb;border-radius:14px;flex:0 0 auto;color:#155e2a}
+#gbFreeDelivery .gb-free-head{display:flex;align-items:center;gap:9px}
+#gbFreeDelivery .gb-free-head .ic{width:23px;height:23px;flex:0 0 23px;stroke-width:1.8}
+#gbFreeDeliveryTitle{margin:0;font-size:13px;font-weight:750;line-height:1.35;color:#14532d}
+#gbFreeDeliveryTrack{height:9px;border-radius:999px;background:#dce9d7;overflow:hidden;margin-top:11px}
+#gbFreeDeliveryFill{height:100%;width:0%;background:#19883d;border-radius:999px;transition:width .26s ease}
+#gbFreeDeliveryAmounts{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:600;color:#536b56;margin-top:6px;font-variant-numeric:tabular-nums}
+#gbFreeDelivery[data-unlocked="true"]{background:#e9f7e6;border-color:#a9d8a4}
+#gbFreeDeliveryNote{font-size:10px;line-height:1.4;color:#5b6f5d;margin:6px 0 0}
+@media(max-width:600px){#gbFreeDelivery{margin:8px 12px 0;padding:10px 12px}#gbFreeDeliveryTrack{margin-top:8px}}
+@media(prefers-reduced-motion:reduce){#gbFreeDeliveryFill{transition:none}}
+</style>
 </head>
 <body class="gb-auth-pending gb-auth-checking">
 <div id="gbAuthBoot" role="status" aria-live="polite"><div class="gb-boot-mark">greenbasket4u</div><div class="gb-boot-spinner" aria-hidden="true"></div><div>Opening your shopping experience…</div></div>
@@ -836,6 +850,12 @@ body.gb-auth-pending .gb-auth-content{
 <div id="cartOv"></div>
 <aside id="cart" role="dialog" aria-modal="true" aria-labelledby="ctitle" inert>
  <div class="ch"><h2 id="ctitle">Your Basket</h2><button class="cx" id="cx" type="button" aria-label="Close cart">✕</button></div>
+ <section id="gbFreeDelivery" aria-label="Free delivery progress" hidden>
+  <div class="gb-free-head"><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg><p id="gbFreeDeliveryTitle" role="status" aria-live="polite">Checking free delivery eligibility…</p></div>
+  <div id="gbFreeDeliveryTrack" role="progressbar" aria-label="Free delivery progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div id="gbFreeDeliveryFill"></div></div>
+  <div id="gbFreeDeliveryAmounts" hidden><span id="gbFreeDeliverySubtotal"></span><span id="gbFreeDeliveryTarget"></span></div>
+  <p id="gbFreeDeliveryNote">Final delivery fee is confirmed at checkout.</p>
+ </section>
  <div class="cl" id="cl"></div>
  <div class="cempty" id="cempty"><svg class="gb-empty-icon ic" aria-hidden="true"><use href="#i-basket"/></svg><b>Your Basket is Empty</b><span>Add fresh fruits &amp; vegetables to your basket.</span><button class="btn btn-o btn-sm" id="cbrowse" type="button">Browse fresh produce</button></div>
  <div class="cf" id="cf" hidden>
@@ -1248,6 +1268,7 @@ function renderCart(){
   $("#cempty").hidden=!!n; $("#cf").hidden=!n;
 
   const ests=cart.map(lineEstimate);
+  gbRenderFreeDelivery_(ests);
   $("#cl").innerHTML = cart.map((i,k)=>{
     const p=findProduct(i.name);
     const opts=p?p.options.slice():[]; if(!opts.includes(i.qty)) opts.push(i.qty);
@@ -1282,6 +1303,7 @@ function openCart(opener){
   lastFocus=opener||document.activeElement; cartOpen=true;
   $("#cart").removeAttribute("inert"); $("#cart").classList.add("show"); $("#cartOv").classList.add("show");
   document.body.classList.add("lock"); renderCart();
+  void gbRefreshBasketDelivery_();
   setTimeout(()=>$("#cx").focus(),50);
 }
 function closeCart(){
@@ -1333,10 +1355,78 @@ let gbDeliverySettingsTEST = null;
 const GB_DELIVERY_DOCUMENT_URL =
   'https://firestore.googleapis.com/v1/projects/green-basket-f404f/databases/(default)/documents/settings/delivery';
 
-async function gbRefreshDeliverySettingsTEST() {
-  gbDeliverySettingsTEST = null;
+// Basket-only estimate; never changes the checkout or backend delivery rules.
+let gbBasketDeliverySettings = null;
+let gbBasketDeliveryRevision = 0;
+let gbBasketDeliveryLoading = false;
+let gbBasketDeliveryOwner = null;
+function gbFreeDeliveryState_(lines, settings) {
+  if (!Array.isArray(lines) || !lines.length || lines.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0)) return null;
+  if (!settings || !Number.isSafeInteger(settings.freeDeliveryAbove) || settings.freeDeliveryAbove<0 ||
+      !Number.isSafeInteger(settings.deliveryCharge) || settings.deliveryCharge<0) return null;
+  // Same subtotal rounding and eligibility rule as checkoutTotals().
+  const subtotalPaise = Math.round(lines.reduce((sum, value)=>sum+value,0)*100);
+  const targetPaise = settings.freeDeliveryAbove*100;
+  const unlocked = settings.deliveryCharge === 0 || subtotalPaise >= targetPaise;
+  return {subtotal:subtotalPaise/100,target:targetPaise/100,remaining:unlocked?0:(targetPaise-subtotalPaise)/100,
+    percent:unlocked?100:Math.min(100, Math.max(0, subtotalPaise/targetPaise*100)),unlocked,alwaysFree:settings.deliveryCharge===0||targetPaise===0};
+}
+function gbRenderFreeDelivery_(lines = cart.map(lineEstimate)) {
+  const box = document.getElementById('gbFreeDelivery');
+  if(!box)return;
+  box.hidden = !cart.length;
+  if(box.hidden)return;
+  const title=document.getElementById('gbFreeDeliveryTitle'), track=document.getElementById('gbFreeDeliveryTrack'),
+    amounts=document.getElementById('gbFreeDeliveryAmounts'), fill=document.getElementById('gbFreeDeliveryFill'),
+    note=document.getElementById('gbFreeDeliveryNote');
+  const user=window.gbCheckoutVerifiedUser;
+  const settings=user && user.uid===gbBasketDeliveryOwner ? gbBasketDeliverySettings : null;
+  const state=window.gbCartReady ? gbFreeDeliveryState_(lines, settings) : null;
+  box.dataset.unlocked=String(!!state?.unlocked);
+  track.hidden=amounts.hidden=!state;
+  const put=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
+  if(!state){
+    put(title, gbBasketDeliveryLoading || !window.gbCartReady ? 'Checking free delivery eligibility…' :
+      settings ? 'Free delivery estimate unavailable until all items are priced.' : 'Free delivery eligibility will be checked at checkout.');
+    put(note,'Final delivery fee is confirmed at checkout.');
+    return;
+  }
+  put(title,state.unlocked?'Free delivery unlocked!':'Add '+money(state.remaining)+' more for FREE delivery!');
+  put(note,state.alwaysFree?'Delivery is currently free. Final fee confirmed at checkout.':
+    'Based on item subtotal before coupons. Final fee confirmed at checkout.');
+  fill.style.width=state.percent+'%';
+  track.setAttribute('aria-valuenow',String(Math.round(state.percent)));
+  track.setAttribute('aria-valuetext',state.unlocked?'Free delivery unlocked':money(state.remaining)+' remaining');
+  put(document.getElementById('gbFreeDeliverySubtotal'),'Basket: '+money(state.subtotal));
+  put(document.getElementById('gbFreeDeliveryTarget'),state.alwaysFree?'FREE delivery':'Goal: '+money(state.target));
+}
+async function gbRefreshBasketDelivery_(){
+  const user=window.gbCheckoutVerifiedUser;
+  const rev=++gbBasketDeliveryRevision;
+  gbBasketDeliveryOwner=user?.uid||null;
+  gbBasketDeliverySettings=null;
+  gbBasketDeliveryLoading=!!user?.uid;
+  gbRenderFreeDelivery_();
+  if(!user?.uid)return;
   try {
-    const user = window.gbCheckoutVerifiedUser;
+    const settings=await gbReadDeliverySettingsTEST_(user);
+    if(rev!==gbBasketDeliveryRevision||window.gbCheckoutVerifiedUser?.uid!==user.uid)return;
+    gbBasketDeliverySettings=settings;
+  } catch(error) {
+    if(rev===gbBasketDeliveryRevision)console.warn('Basket delivery estimate unavailable',error);
+  } finally {
+    if(rev===gbBasketDeliveryRevision){
+      gbBasketDeliveryLoading=false;
+      gbRenderFreeDelivery_();
+    }
+  }
+}
+function gbResetBasketDelivery_(){
+  ++gbBasketDeliveryRevision;gbBasketDeliverySettings=null;gbBasketDeliveryLoading=false;gbBasketDeliveryOwner=null;
+  gbRenderFreeDelivery_();
+}
+
+async function gbReadDeliverySettingsTEST_(user) {
     if (!user || typeof user.getIdToken !== 'function' || !user.phoneNumber) {
       throw new Error('Verified Firebase login required');
     }
@@ -1370,10 +1460,28 @@ async function gbRefreshDeliverySettingsTEST() {
     }
     settings.sameDayCutoff = cutoff;
     if (window.gbCheckoutVerifiedUser?.uid !== user.uid) throw new Error('Customer session changed');
-    gbDeliverySettingsTEST = Object.freeze(settings);
+    return Object.freeze(settings);
+}
+async function gbRefreshDeliverySettingsTEST() {
+  gbDeliverySettingsTEST = null;
+  const user = window.gbCheckoutVerifiedUser;
+  // Invalidate an older display-only read; checkout always performs its fresh read.
+  const rev=++gbBasketDeliveryRevision;
+  gbBasketDeliverySettings=null;
+  gbBasketDeliveryOwner=user?.uid||null;
+  gbBasketDeliveryLoading=!!user?.uid;
+  gbRenderFreeDelivery_();
+  try {
+    const settings=await gbReadDeliverySettingsTEST_(user);
+    gbDeliverySettingsTEST=settings;
+    if(rev===gbBasketDeliveryRevision){
+      gbBasketDeliverySettings=settings;gbBasketDeliveryLoading=false;
+    }
     renderCart();
     return true;
   } catch (error) {
+    if(rev===gbBasketDeliveryRevision){gbBasketDeliverySettings=null;gbBasketDeliveryLoading=false;gbRenderFreeDelivery_();}
+
     gbDeliverySettingsTEST = null;
     console.error('TEST checkout blocked: live Firestore delivery settings unavailable', error);
     return false;
@@ -2520,6 +2628,7 @@ onAuthStateChanged(auth,user=>{
  gbListenPromos(currentUser);
  document.body.classList.remove('gb-auth-checking');
  window.gbCheckoutVerifiedUser=currentUser;
+ gbResetBasketDelivery_();
  if (gbPreparedVerificationStage53 && gbPreparedVerificationStage53.uid !== currentUser?.uid) gbDiscardPreparedVerificationStage53_();
  syncVerifiedCheckoutPhone();
  el('gbSessionState').textContent=currentUser?'| Logged in: '+currentUser.phoneNumber:'| Signed out';
