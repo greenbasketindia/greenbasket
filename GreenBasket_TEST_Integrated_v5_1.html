@@ -586,6 +586,24 @@ body.gb-auth-pending .gb-auth-content{
   .gb4u-delivery__digit { min-width:0; flex:1; }
 }
 </style>
+<style id="gb-submit-countdown-style">
+#gbSubmitCountdown{border:1px solid #e0ebdc;border-radius:24px;background:#fff;color:#124b25;width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:clamp(22px,5vw,34px);text-align:center;box-shadow:0 18px 70px #08230e38;overflow:auto;position:fixed;inset:0;z-index:300;font-family:inherit}
+#gbSubmitCountdown:not([open]){display:none}
+#gbSubmitCountdown::backdrop{background:rgba(10,30,15,.50)}
+#gbSubmitCountdown .gb-sub-icon{display:grid;place-items:center;width:68px;height:68px;margin:0 auto 16px;border-radius:50%;background:#eaf6e5;color:#17662c}
+#gbSubmitCountdown .gb-sub-icon .ic{width:36px;height:36px;stroke-width:1.8}
+#gbSubmitCountdown h2{font-size:clamp(20px,5vw,26px);line-height:1.25;margin:0 0 20px;font-weight:750;color:#124b25}
+#gbSubmitCountdown .gb-sub-ring{--gb-progress:360deg;display:grid;place-items:center;width:148px;height:148px;border-radius:50%;margin:0 auto 20px;background:conic-gradient(#21883b var(--gb-progress),#e4eee2 0)}
+#gbSubmitCountdown .gb-sub-inner{width:130px;height:130px;border-radius:50%;background:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px}
+#gbSubmitCountdown .gb-sub-number{font-size:56px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:#155e2a}
+#gbSubmitCountdown .gb-sub-unit{font-size:13px;color:#5e6e61;font-weight:600}
+#gbSubmitCountdown .gb-sub-copy{font-size:15px;line-height:1.5;color:#475a4a;margin:0}
+#gbSubmitCountdown .gb-sub-note{border-top:1px solid #e1e9df;padding-top:14px;margin:16px 0 0;font-size:12px;line-height:1.5;color:#69786a}
+#gbSubmitCountdown[data-waiting="true"] .gb-sub-ring{background:conic-gradient(#21883b 70deg,#e4eee2 70deg)}
+#gbSubmitCountdown[data-waiting="true"] .gb-sub-number{font-size:40px}
+@media(prefers-reduced-motion:no-preference){#gbSubmitCountdown[data-waiting="true"] .gb-sub-ring{animation:gb-submit-spin 1.3s linear infinite}#gbSubmitCountdown[data-waiting="true"] .gb-sub-inner{animation:gb-submit-spin 1.3s linear infinite reverse}}
+@keyframes gb-submit-spin{to{transform:rotate(360deg)}}
+</style>
 </head>
 <body class="gb-auth-pending gb-auth-checking">
 <div id="gbAuthBoot" role="status" aria-live="polite"><div class="gb-boot-mark">greenbasket4u</div><div class="gb-boot-spinner" aria-hidden="true"></div><div>Opening your shopping experience…</div></div>
@@ -864,6 +882,16 @@ body.gb-auth-pending .gb-auth-content{
 <button class="btn btn-wa" id="checkoutWhatsApp" type="button" hidden>Contact customer support</button>
  </div>
 </section>
+
+<dialog id="gbSubmitCountdown" aria-labelledby="gbSubmitHeading" aria-describedby="gbSubmitCopy">
+  <div class="gb-sub-icon" aria-hidden="true"><svg class="ic"><use href="#i-basket"/></svg></div>
+  <h2 id="gbSubmitHeading" aria-live="polite" tabindex="-1">Submitting your order…</h2>
+  <div class="gb-sub-ring" id="gbSubmitRing" role="timer" aria-live="off">
+    <div class="gb-sub-inner"><span class="gb-sub-number" id="gbSubmitNumber">8</span><span class="gb-sub-unit" id="gbSubmitUnit">seconds (est.)</span></div>
+  </div>
+  <p class="gb-sub-copy" id="gbSubmitCopy">Please wait while we verify your order.</p>
+  <p class="gb-sub-note">Do not refresh or close this page.</p>
+</dialog>
 
 <div class="sr" id="live" aria-live="polite"></div>
 
@@ -1428,7 +1456,7 @@ document.getElementById('checkout').classList.remove('confirmed');
 setInterval(() => {
   if (!document.hidden && $('#checkout').classList.contains('show') && !checkoutPending && gbDeliverySettingsTEST) gbRenderCouponPreviewTEST();
 }, 15000);
-function checkoutClose(){ gbInvalidateStock54_(); $('#checkoutOv').classList.remove('show');$('#checkout').classList.remove('show');$('#checkout').setAttribute('aria-hidden','true');document.body.classList.remove('lock'); }
+function checkoutClose(){ gbStopSubmitCountdown_(); gbInvalidateStock54_(); $('#checkoutOv').classList.remove('show');$('#checkout').classList.remove('show');$('#checkout').setAttribute('aria-hidden','true');document.body.classList.remove('lock'); }
 function makeRequestId(){
   const b=new Uint8Array(16);crypto.getRandomValues(b);
   return 'WEB_'+Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
@@ -1700,8 +1728,13 @@ async function checkPendingTestOrder() {
   const btn = $('#placeOrder');
   btn.disabled = true;
   btn.textContent = 'Checking order…';
-  const verified = await verifyWithRetries(id);
-  if (!verified && checkoutPending) showPendingCheckout(checkoutPending.order, checkoutPending.totals);
+  try {
+    const verified = await verifyWithRetries(id);
+    if (!verified && checkoutPending) showPendingCheckout(checkoutPending.order, checkoutPending.totals);
+  } catch (error) {
+    console.error('Order verification unavailable', error);
+    if (checkoutPending) showPendingCheckout(checkoutPending.order, checkoutPending.totals);
+  } finally { gbStopSubmitCountdown_(); }
 }
 function showCheckoutWhatsApp(order,totals){
   // Support only: no order or personal details are shared automatically.
@@ -1712,6 +1745,7 @@ function showCheckoutWhatsApp(order,totals){
 
   
 function showVerifiedCheckout(requestId, receipt){
+  gbStopSubmitCountdown_();
   // Called only after a successful authenticated order verification.
   // Keep the receipt visible even when verification completes after closing checkout.
   closeCart();
@@ -2029,13 +2063,59 @@ function gbPerfLogStage52_(stage, started) {
     ' ms=' + Math.round(performance.now() - started)
   );
 }
+// UI-only submission timer. Backend confirmation, not elapsed time, determines success.
+const GB_SUBMIT_COUNTDOWN_MS = 8000;
+let gbSubmitCountdownInterval = null, gbSubmitCountdownStarted = 0;
+function gbSubmitCountdownState_(elapsed) {
+  const remaining = Math.max(0, GB_SUBMIT_COUNTDOWN_MS - elapsed);
+  return {seconds: Math.ceil(remaining / 1000), degrees: 360 * remaining / GB_SUBMIT_COUNTDOWN_MS, waiting: remaining === 0};
+}
+function gbStopSubmitCountdown_() {
+  if (gbSubmitCountdownInterval !== null) clearInterval(gbSubmitCountdownInterval);
+  gbSubmitCountdownInterval = null;
+  const modal = document.getElementById('gbSubmitCountdown');
+  if (modal?.open) modal.close();
+}
+function gbStartSubmitCountdown_() {
+  gbStopSubmitCountdown_();
+  const modal = document.getElementById('gbSubmitCountdown');
+  if (!modal || typeof modal.showModal !== 'function') return;
+  const heading = document.getElementById('gbSubmitHeading');
+  const ring = document.getElementById('gbSubmitRing');
+  const number = document.getElementById('gbSubmitNumber');
+  const unit = document.getElementById('gbSubmitUnit');
+  gbSubmitCountdownStarted = performance.now();
+  modal.dataset.waiting = 'false';
+  heading.textContent = 'Submitting your order…';
+  number.textContent = '8';
+  unit.textContent = 'seconds (est.)';
+  ring.style.setProperty('--gb-progress', '360deg');
+  try { modal.showModal(); } catch (_) { return; }
+  heading.focus({preventScroll:true});
+  gbSubmitCountdownInterval = setInterval(() => {
+    const state = gbSubmitCountdownState_(performance.now() - gbSubmitCountdownStarted);
+    ring.style.setProperty('--gb-progress', state.degrees + 'deg');
+    if (state.waiting) {
+      modal.dataset.waiting = 'true';
+      heading.textContent = 'Still verifying your order…';
+      number.textContent = '…';
+      unit.textContent = 'Please wait';
+      clearInterval(gbSubmitCountdownInterval);
+      gbSubmitCountdownInterval = null;
+    } else {
+      number.textContent = String(state.seconds);
+    }
+  }, 100);
+}
+document.getElementById('gbSubmitCountdown').addEventListener('cancel', e => e.preventDefault());
+
 let gbSubmitBusyStage1=false;
 async function submitCheckoutOrder(){
   if(gbSubmitBusyStage1)return;
   gbSubmitBusyStage1=true;
   const started=performance.now();
   try { await gbSubmitCheckoutStage1_(started); }
-  finally { gbSubmitBusyStage1=false; console.info('GB checkout submission transport ms',Math.round(performance.now()-started)); }
+  finally { if (!gbVerificationInProgress) gbStopSubmitCountdown_(); gbSubmitBusyStage1=false; console.info('GB checkout submission transport ms',Math.round(performance.now()-started)); }
 }
 async function gbSubmitCheckoutStage1_(started){
   if(!window.gbCartReady){alert("Cart is loading. Please try again.");return;}
@@ -2045,6 +2125,7 @@ async function gbSubmitCheckoutStage1_(started){
     return;
   }
   const form=$('#checkoutForm');if(!form.reportValidity())return;
+  gbStartSubmitCountdown_();
   const submitContext54=gbStockContext54_();
   const prechecksStarted52 = performance.now();  const [stockOK, deliveryOK] = await Promise.all([   gbMeasurePrecheckStage54_('submit', 'stock', ()=>gbCheckCartStockV17('submit')),   gbMeasurePrecheckStage54_('submit', 'delivery', gbRefreshDeliverySettingsTEST) ]);  gbPerfLogStage52_('prechecks', prechecksStarted52);
   if(!stockOK||!gbStockSame54_(submitContext54)||!gbStockFitsCart54_()){alert('Stock changed. Please update your cart.');return;}
