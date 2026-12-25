@@ -546,7 +546,47 @@ body.gb-auth-pending .gb-auth-content{
 #checkout{inset:3vh max(12px,calc((100vw - 1000px)/2));background:#f5f7f2}#checkout .gb-co-head{background:#103e26;color:white;padding:20px 26px;flex:none}#checkout .gb-co-head h2{font-size:26px;margin:5px 0}#checkout .gb-co-head small,#checkout .gb-co-progress{color:#d4e4d4;font-size:12px}#checkout .gb-co-progress span{opacity:.5;margin:0 8px}#checkout .checkout-body{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;flex:1;min-height:0;gap:16px}#checkout .gb-co-column{display:grid;gap:14px;min-width:0}#checkout .gb-co-card,#checkout .gb-coupon-panel{background:white;border:1px solid #dce6d9;border-radius:16px;padding:16px;display:grid;gap:10px}#checkout .gb-co-card h3{font-size:16px;color:#103e26;border-bottom:1px solid #e6ece1;padding-bottom:10px}#checkout .gb-co-card h3 small{float:right;font-size:11px;color:#657368}#checkout .gb-co-date{background:#eaf2e6;padding:15px;border-radius:10px;color:#103e26;font-weight:700}#checkout .summary{background:white;padding:0}#checkout .summary div{padding:5px 0}#checkout .summary small{color:#657368;line-height:1.6}#checkout .gb-co-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #edf0e9;font-size:13px}#checkout .gb-co-item img{width:46px;height:46px;object-fit:contain;border-radius:8px;background:#f5f7f2}#checkout .gb-co-item div{flex:1;min-width:0;overflow-wrap:anywhere}#checkout .gb-co-item small{display:block;color:#657368}#checkout .checkout-foot{background:white;flex:none}#checkout #placeOrder{background:#103e26;min-height:48px}#checkout.confirmed .checkout-body{display:none}#checkout.confirmed .checkout-foot{flex:1} @media(max-width:700px){#checkout{inset:0;border-radius:0}#checkout .checkout-body{grid-template-columns:1fr;padding:12px}#checkout .gb-co-head{padding:14px 16px}#checkout .gb-co-head h2{font-size:21px}#checkout .checkout-foot{padding:10px 16px calc(10px + env(safe-area-inset-bottom))}}
 </style><style id="gb-premium-bundle">
 #cart{background:#f5f7f2}#cart .ch{background:#103e26;color:white;padding:20px}#cart .ch .cx{color:white}#cart .cl{padding:12px 16px}#cart .ci{background:white;border:1px solid #dce7db;border-radius:16px;margin:0 0 10px;padding:12px;grid-template-columns:64px minmax(0,1fr) auto}#cart .ci img{width:64px;height:64px;object-fit:contain;border-radius:10px}#cart .rm{color:#a72d35;background:#fff1f1;border-radius:50%}#cart .cf{background:white;border-radius:18px 18px 0 0}#cart .ctot{color:#103e26;font-size:18px}#gbBasketBreakdown{display:grid;gap:7px;font-size:12px;color:#526557}#gbBasketBreakdown>div{display:flex;justify-content:space-between;gap:12px}#cart .gb-count button{border:1px solid #b7d3ba;border-radius:8px;background:#edf5e9;color:#103e26}#cart #csend{background:#103e26;border-radius:12px} .gb-empty-icon{width:64px!important;height:64px!important;color:#287b43;background:#e6f2df;border-radius:22px;padding:13px;display:block;margin:0 auto 14px}.gb-empty-state{text-align:center;padding:32px 16px!important;grid-column:1/-1;color:#526557}.gb-empty-state h3{color:#103e26}.gb-empty-symbol{font-size:44px;color:#287b43}.card .im{position:relative}.card .gb-stock-overlay,.card .gb-discount-tag{position:absolute;left:8px;top:8px;background:#33483a;color:white;padding:5px 8px;border-radius:8px;font-size:11px;font-weight:600;max-width:85%}.card .gb-discount-tag{background:#a72d35}.card .im img{object-fit:contain}.card{border-radius:16px;overflow:hidden}.card .btn{border-radius:10px}.gb-account-menu{display:grid;background:white;border:1px solid #dce7db;border-radius:16px;margin:16px 0;overflow:hidden}.gb-account-menu a,.gb-account-menu button{display:flex;justify-content:space-between;align-items:center;text-align:left;padding:15px;color:#103e26;background:white;border:0;border-bottom:1px solid #edf1e9;font:inherit;text-decoration:none}.gb-account-menu span{font-size:20px}.gb-account-menu a:last-child{border:0}#gbAccountIdentity{font-weight:600;color:#103e26;text-align:center;margin:8px 0}.gb-success-mark{display:grid;place-items:center;width:80px;height:80px;border-radius:50%;background:#17663b;color:white;font-size:48px;margin:0 auto 20px;box-shadow:0 0 0 10px #e0efdb}#checkout.confirmed #checkoutStatus{background:white;max-width:600px;width:100%;margin:auto;border-radius:24px}#checkout.confirmed .checkout-foot{align-content:start}#checkout.confirmed .gb-continue-shopping{width:100%;margin-top:12px}#checkout.confirmed #gbTrackOrderBtn{background:#103e26;border-radius:12px}
-</style></head>
+</style><style>
+.gb4u-delivery {
+  --gb-green: #155e2a;
+  --gb-dark: #124b25;
+  --gb-muted: #52685a;
+  box-sizing: border-box; width: 100%; max-width: 980px; margin: 16px auto;
+  padding: clamp(16px, 3vw, 26px); border: 1px solid #d7e7d4;
+  border-radius: 18px; background: #f1f8ec; color: var(--gb-dark);
+  font-family: inherit; display: flex; gap: 24px; align-items: center;
+  justify-content: space-between;
+}
+.gb4u-delivery *, .gb4u-delivery *::before, .gb4u-delivery *::after {box-sizing: border-box;}
+.gb4u-delivery__info { flex: 1; min-width: 0; }
+.gb4u-delivery__status {
+  display: inline-flex; align-items: center; gap: 7px; color: #155e2a;
+  font-size: 12px; font-weight: 750; line-height: 1.35;
+}
+.gb4u-delivery__status::before {
+  content: ""; width: 8px; height: 8px; flex: 0 0 8px; background: #21843e; border-radius: 50%;
+}
+.gb4u-delivery__headline { margin: 8px 0 5px; font-size: clamp(21px, 3vw, 30px); line-height: 1.18; letter-spacing: -.025em; font-weight: 800; }
+.gb4u-delivery__detail { margin: 0; font-size: 14px; line-height: 1.5; color: var(--gb-muted); }
+.gb4u-delivery__hours { margin: 9px 0 0; font-size: 12px; line-height: 1.5; color: var(--gb-muted); }
+.gb4u-delivery__time { flex: 0 0 auto; text-align: center; }
+.gb4u-delivery__label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 8px; color: var(--gb-dark); }
+.gb4u-delivery__digits { display: flex; gap: 7px; align-items: center; justify-content: center; }
+.gb4u-delivery__digit { display: flex; flex-direction: column; align-items: center; min-width: 66px; padding: 9px 10px; background: var(--gb-green); color: #fff; border-radius: 10px; }
+.gb4u-delivery__number { font-size: 28px; line-height: 1.08; font-weight: 800; font-variant-numeric: tabular-nums; }
+.gb4u-delivery__unit { font-size: 9px; line-height: 1.5; font-weight: 600; letter-spacing: .05em; margin-top: 4px; text-transform: uppercase; }
+.gb4u-delivery[data-state="closing"] { background: #fff8e9; border-color: #f0dfb7; --gb-green:#835417; --gb-dark:#66400f; --gb-muted:#795928; }
+.gb4u-delivery[data-state="closing"] .gb4u-delivery__status { color:#835417; }
+.gb4u-delivery[data-state="closing"] .gb4u-delivery__status::before { background:#a76e18; }
+.gb4u-delivery[data-state="tomorrow"], .gb4u-delivery[data-state="early"] { background:#f7f8f2; }
+@media(max-width: 560px) {
+  .gb4u-delivery { flex-direction: column; align-items: stretch; gap: 15px; margin: 12px auto; }
+  .gb4u-delivery__time { text-align:left; }
+  .gb4u-delivery__digits { justify-content: stretch; }
+  .gb4u-delivery__digit { min-width:0; flex:1; }
+}
+</style>
+</head>
 <body class="gb-auth-pending gb-auth-checking">
 <div id="gbAuthBoot" role="status" aria-live="polite"><div class="gb-boot-mark">greenbasket4u</div><div class="gb-boot-spinner" aria-hidden="true"></div><div>Opening your shopping experience…</div></div>
 <div id="gbTestRibbon"><span id="gbSessionState">| Checking login…</span> </div>
@@ -641,6 +681,25 @@ body.gb-auth-pending .gb-auth-content{
 
 <main id="home">
 <section id="gbPromoTop" class="wrap"><div id="gbLiveOffers" hidden><div class="promos" id="gbOfferCards" aria-label="Current offers"></div><div id="gbOfferDots" class="gb-live-controls"></div></div><div id="gbStaticOffers" hidden></div></section>
+<div class="wrap" id="gb4u-delivery-wrap">
+<section class="gb4u-delivery" id="gb4u-delivery-countdown" aria-label="GreenBasket4u delivery schedule" data-state="early">
+  <div class="gb4u-delivery__info" role="status" aria-live="polite">
+    <span class="gb4u-delivery__status" data-gb="status">Checking delivery schedule</span>
+    <h2 class="gb4u-delivery__headline" data-gb="headline">Fresh produce, delivered to your door.</h2>
+    <p class="gb4u-delivery__detail" data-gb="detail">Same-day order cutoff: 5 PM IST.</p>
+    <p class="gb4u-delivery__hours">Delivery hours: 7 AM – 6 PM IST · Subject to availability</p>
+  </div>
+  <div class="gb4u-delivery__time" role="timer" aria-live="off">
+    <span class="gb4u-delivery__label" data-gb="label">Time remaining</span>
+    <div class="gb4u-delivery__digits">
+      <div class="gb4u-delivery__digit"><span class="gb4u-delivery__number" data-gb="h">--</span><span class="gb4u-delivery__unit">Hours</span></div>
+      <div class="gb4u-delivery__digit"><span class="gb4u-delivery__number" data-gb="m">--</span><span class="gb4u-delivery__unit">Minutes</span></div>
+      <div class="gb4u-delivery__digit"><span class="gb4u-delivery__number" data-gb="s">--</span><span class="gb4u-delivery__unit">Seconds</span></div>
+    </div>
+  </div>
+</section>
+<noscript><p>Same-day orders close at 5 PM IST. Delivery runs from 7 AM to 6 PM IST. Orders after 5 PM are for the next day.</p></noscript>
+</div>
 <section id="categories"><div class="wrap"> <div class="gb-searchbar" role="search" aria-label="Search products">
   <label class="gb-searchinput"><span aria-hidden="true">⌕</span><input id="gbProductSearch" type="search" placeholder="Search fruits, vegetables, groceries..." aria-label="Search products" autocomplete="off"></label>
   <button id="gbFilterToggle" class="gb-filterbtn" type="button" aria-label="Show sorting and filters" aria-expanded="false" aria-controls="gbFilterPanel" title="Sort &amp; filter">☷</button>
@@ -2538,5 +2597,92 @@ signupSubmit.onclick=async()=>{
  finally{signupSetBusy(false);signupSubmit.disabled=!signupVerified}
 };
 </script>
-<div class="gb-mobile-nav" aria-label="Mobile navigation"><a href="#home"><svg class="ic"><use href="#i-leaf"/></svg>Home</a><a href="#shop"><svg class="ic"><use href="#i-basket"/></svg>Shop</a><a href="MyOrders_TEST.html"><svg class="ic"><use href="#i-check"/></svg>Orders</a><button type="button" onclick="document.getElementById('cartBtn').click()"><svg class="ic"><use href="#i-cart"/></svg>Cart</button><button id="gbMobileProfile" type="button" hidden><span aria-hidden="true" style="font-size:21px;line-height:24px">♙</span>Profile</button></div></body>
+<div class="gb-mobile-nav" aria-label="Mobile navigation"><a href="#home"><svg class="ic"><use href="#i-leaf"/></svg>Home</a><a href="#shop"><svg class="ic"><use href="#i-basket"/></svg>Shop</a><a href="MyOrders_TEST.html"><svg class="ic"><use href="#i-check"/></svg>Orders</a><button type="button" onclick="document.getElementById('cartBtn').click()"><svg class="ic"><use href="#i-cart"/></svg>Cart</button><button id="gbMobileProfile" type="button" hidden><span aria-hidden="true" style="font-size:21px;line-height:24px">♙</span>Profile</button></div><script>
+(function () {
+  "use strict";
+  const root = document.getElementById("gb4u-delivery-countdown");
+  if (!root || root.dataset.initialized) return;
+  root.dataset.initialized = "true";
+
+  // India Standard Time is UTC+05:30 and does not observe daylight saving.
+  const IST_OFFSET_MS = 330 * 60 * 1000;
+  const HOUR = 3600;
+  const OPEN = 7 * HOUR;
+  const DEFAULT_CUTOFF = 17 * HOUR;
+  const DAY = 86400;
+
+  function getDeliveryState(timestamp, liveCutoff) {
+    const cutoff = typeof liveCutoff === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(liveCutoff)
+      ? Number(liveCutoff.slice(0,2)) * HOUR + Number(liveCutoff.slice(3,5)) * 60
+      : DEFAULT_CUTOFF;
+    // An incompatible server setting must not cause a misleading delivery promise.
+    if (cutoff <= OPEN || cutoff > 18 * HOUR) return {
+      state: "unknown", status: "Check delivery availability",
+      headline: "Fresh produce, delivered to your door.",
+      detail: "Confirm your expected delivery date at checkout.",
+      label: "Delivery schedule unavailable", remaining: null
+    };
+    const hrs = Math.floor(cutoff / HOUR), mins = Math.floor(cutoff % HOUR / 60);
+    const cutoffText = (hrs % 12 || 12) + (mins ? ":" + String(mins).padStart(2,"0") : "") + (hrs < 12 ? " AM" : " PM");
+    const WARNING = cutoff - HOUR;
+    const local = new Date(timestamp + IST_OFFSET_MS);
+    const t = local.getUTCHours() * HOUR + local.getUTCMinutes() * 60 + local.getUTCSeconds();
+    if (t < OPEN) return {
+      state: "early", status: "Pre-orders open",
+      headline: "Order now. Fresh today.",
+      detail: "Pre-order for today's delivery. Deliveries begin at 7 AM.",
+      label: "Delivery starts in", remaining: OPEN - t
+    };
+    if (t < cutoff) {
+      const closing = t >= WARNING;
+      return {
+        state: closing ? "closing" : "open",
+        status: closing ? "Same-day orders closing soon" : "Same-day delivery available",
+        headline: closing ? "Last chance for today's delivery" : "Fresh today. Delivered today.",
+        detail: "Place your order before " + cutoffText + " for same-day delivery.",
+        label: "Same-day orders close in", remaining: cutoff - t
+      };
+    }
+    return {
+      state: "tomorrow", status: "Next-day pre-orders open",
+      headline: "Order now. Fresh tomorrow.",
+      detail: "Today's order cutoff has passed. New orders are scheduled for tomorrow.",
+      label: "Tomorrow's delivery starts in", remaining: DAY - t + OPEN
+    };
+  }
+
+  const f = Object.fromEntries(Array.from(root.querySelectorAll("[data-gb]"), el => [el.dataset.gb, el]));
+  let previousState = "";
+  const pad = n => String(n).padStart(2, "0");
+  function update() {
+    const liveCutoff = typeof gbDeliverySettingsTEST !== "undefined" ? gbDeliverySettingsTEST?.sameDayCutoff : undefined;
+    const data = getDeliveryState(Date.now(), liveCutoff);
+    const stateKey = data.state + "|" + data.detail;
+    if (previousState !== stateKey) {
+      root.dataset.state = data.state;
+      for (const field of ["status", "headline", "detail", "label"]) {
+        f[field].textContent = data[field];
+      }
+      previousState = stateKey;
+    }
+    if (data.remaining === null) {
+      f.h.textContent = f.m.textContent = f.s.textContent = "--";
+      return;
+    }
+    const remaining = Math.max(0, data.remaining);
+    f.h.textContent = pad(Math.floor(remaining / 3600));
+    f.m.textContent = pad(Math.floor(remaining % 3600 / 60));
+    f.s.textContent = pad(remaining % 60);
+  }
+  update();
+  const timer = setInterval(function () {
+    if (!root.isConnected) { clearInterval(timer); return; }
+    update();
+  }, 1000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && root.isConnected) update();
+  });
+})();
+</script>
+</body>
 </html>
