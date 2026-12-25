@@ -652,41 +652,38 @@ body.gb-auth-pending .gb-auth-content{
   
 <style id="gb-compact-banner">
   #gbPromoTop.wrap {
-    width: 100%;
-    max-width: 1080px;
-    margin: 0 auto;
-    padding: 12px;
+    width: 100%; max-width: 1080px; margin: 0 auto;
+    padding: 12px 12px 0; box-sizing: border-box;
+  }
+  #gbOfferCards {
+    align-items: flex-start; margin: 0; overflow-y: hidden;
     box-sizing: border-box;
   }
-
-  #gbOfferCards {
-    align-items: flex-start;
-    margin: 0;
-  }
-
   #gbOfferCards .gb-live-card.gb-has-art {
-    min-height: 0;
-    height: auto;
-    padding: 0;
-    overflow: hidden;
-    border-radius: 16px;
+    min-height: 0; height: auto; padding: 0;
+    overflow: hidden; border-radius: 16px;
   }
-
-  #gbOfferCards .gb-live-card.gb-has-art > img {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-height: none;
-    aspect-ratio: auto;
-    object-fit: contain;
+  #gbOfferCards .gb-live-card .gb-banner-image[hidden] { display: none; }
+  #gbOfferCards .gb-live-card .gb-banner-image {
+    display: block; width: 100%; margin: 0; padding: 0;
   }
-
-  #gbOfferCards .gb-live-card.gb-has-art > div {
-    padding: 4px 8px;
+  #gbOfferCards .gb-live-card .gb-banner-image > img {
+    display: block; position: static; width: 100%; height: auto;
+    max-height: none; aspect-ratio: auto; object-fit: contain;
   }
-
-  #gbOfferDots {
-    margin-top: 6px;
+  #gbOfferCards .gb-live-card.gb-has-art:not(.gb-has-copy) > .gb-banner-copy {
+    display: none;
+  }
+  #gbOfferCards .gb-live-card.gb-has-art > .gb-banner-copy {
+    padding: 6px 10px; gap: 8px; flex-wrap: wrap;
+  }
+  #gbOfferCards .gb-live-card.gb-has-art > .gb-banner-copy .btn {
+    margin: 0; min-height: 32px;
+  }
+  #gbOfferDots { margin-top: 6px; }
+  #gbOfferDots:empty { display: none; margin: 0; }
+  #gbPromoTop:has(#gbLiveOffers:not([hidden])) + #gb4u-delivery-wrap .gb4u-delivery {
+    margin-top: 8px;
   }
 </style>
 
@@ -2629,19 +2626,87 @@ window.gbRequireCheckoutLogin=()=>{
 
 // Read-only banner integration. Uses existing authenticated Firebase session.
 let gbPromoStop=null, gbHeroStop=null, gbHeroTimer=null, gbOfferTimer=null;
+let gbOfferObserver=null, gbOfferFrame=0;
 const promoRows=snapshot=>snapshot.docs.map(doc=>({...doc.data(),id:doc.id})).filter(b=>b.enabled===true&&typeof b.title==='string').sort((a,b)=>(Number(a.priority)||0)-(Number(b.priority)||0)||a.id.localeCompare(b.id));
-function gbResetPromos(){clearInterval(gbOfferTimer);el('gbOfferDots').replaceChildren();el('gbLiveOffers').hidden=true;el('gbStaticOffers').hidden=true;el('gbOfferCards').replaceChildren();}
+function gbResetPromos(){
+  clearInterval(gbOfferTimer);
+  if(gbOfferObserver){gbOfferObserver.disconnect();gbOfferObserver=null;}
+  if(gbOfferFrame){cancelAnimationFrame(gbOfferFrame);gbOfferFrame=0;}
+  const track=el('gbOfferCards');
+  track.onscroll=null;
+  track.style.removeProperty('height');
+  el('gbOfferDots').replaceChildren();
+  el('gbLiveOffers').hidden=true;
+  el('gbStaticOffers').hidden=true;
+  track.replaceChildren();
+}
 function gbPromoCard(b){
  const card=document.createElement('article');card.className='gb-live-card';
- const content=document.createElement('div');const title=document.createElement('h3');title.textContent=b.title;content.append(title);
- for(const value of [b.subtitle,b.couponCode?'Use code: '+b.couponCode:'']) if(value){const p=document.createElement('p');p.textContent=value;content.append(p);}
+ const content=document.createElement('div');content.className='gb-banner-copy';
+ const title=document.createElement('h3');title.textContent=b.title;content.append(title);
+ for(const value of [b.subtitle,b.couponCode?'Use code: '+b.couponCode:'']) if(value){card.classList.add('gb-has-copy');const p=document.createElement('p');p.textContent=value;content.append(p);}
  const link=document.createElement('a');link.className='btn btn-g btn-sm';link.href='#shop';link.textContent='Shop now';content.append(link);card.append(content);
- if(typeof b.imageUrl==='string' && b.imageUrl.startsWith('https://')){const img=document.createElement('img');img.alt=b.title;img.onload=()=>card.classList.add('gb-has-art');img.onerror=()=>{img.remove();card.classList.remove('gb-has-art');};img.src=b.imageUrl;card.prepend(img);}
+ if(typeof b.imageUrl==='string' && b.imageUrl.startsWith('https://')){
+   const artwork=document.createElement('a');artwork.className='gb-banner-image';artwork.href='#shop';artwork.setAttribute('aria-label',b.title+' — Shop now');artwork.hidden=true;
+   const img=document.createElement('img');img.alt=b.title;
+   img.onload=()=>{card.classList.add('gb-has-art');artwork.hidden=false;};
+   img.onerror=()=>{artwork.remove();card.classList.remove('gb-has-art');};
+   artwork.append(img);card.prepend(artwork);img.src=b.imageUrl;
+ }
  return card;
+}
+function gbSetupOfferCarousel(offers){
+  const track=el('gbOfferCards'), dots=el('gbOfferDots');
+  let current=0;
+  const cards=Array.from(track.children);
+  const update=()=>{
+    gbOfferFrame=0;
+    if(!cards.length || !track.isConnected || el('gbLiveOffers').hidden) return;
+    // Measure the visible slide, not the tallest slide in the carousel.
+    current=cards.reduce((best,card,i)=>Math.abs(card.offsetLeft-cards[0].offsetLeft-track.scrollLeft)<Math.abs(cards[best].offsetLeft-cards[0].offsetLeft-track.scrollLeft)?i:best,0);
+    const height=Math.ceil(cards[current].getBoundingClientRect().height);
+    if(height>0 && track.style.height!==height+'px') track.style.height=height+'px';
+    Array.from(dots.children).forEach((dot,i)=>dot.setAttribute('aria-current',String(i===current)));
+  };
+  const schedule=()=>{if(!gbOfferFrame)gbOfferFrame=requestAnimationFrame(update);};
+  const go=i=>{track.scrollTo({left:cards[i].offsetLeft-cards[0].offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});schedule();};
+  if(offers.length>1){
+    offers.forEach((_,i)=>{const dot=document.createElement('button');dot.type='button';dot.setAttribute('aria-label','Offer '+(i+1));dot.onclick=()=>go(i);dots.append(dot);});
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)gbOfferTimer=setInterval(()=>{if(!track.matches(':hover')&&!track.contains(document.activeElement))go((current+1)%offers.length);},6000);
+  }
+  track.onscroll=schedule;
+  if(typeof ResizeObserver==='function'){
+    gbOfferObserver=new ResizeObserver(schedule);
+    cards.forEach(card=>gbOfferObserver.observe(card));
+  }
+  // Also handle image loads when ResizeObserver is unavailable.
+  cards.forEach(card=>card.querySelectorAll('img').forEach(img=>{
+    img.addEventListener('load',schedule,{once:true});
+    img.addEventListener('error',schedule,{once:true});
+  }));
+  schedule();
 }
 function gbResetHero(){clearInterval(gbHeroTimer);el('gbLoginHeroImage').hidden=true;el('gbLoginHeroControls').hidden=true;el('gbLoginArt').classList.remove('gb-has-hero');}
 function gbRenderHero(snapshot){gbResetHero();const rows=promoRows(snapshot).filter(b=>b.placement==='hero'&&typeof b.imageUrl==='string'&&b.imageUrl.startsWith('https://'));if(!rows.length)return;let i=0;const img=el('gbLoginHeroImage');const show=()=>{img.hidden=true;el('gbLoginArt').classList.remove('gb-has-hero');img.alt=rows[i].title;img.onload=()=>{img.hidden=false;el('gbLoginArt').classList.add('gb-has-hero');};img.onerror=()=>{img.hidden=true;el('gbLoginArt').classList.remove('gb-has-hero');};img.src=rows[i].imageUrl;};const move=d=>{i=(i+d+rows.length)%rows.length;show();};el('gbHeroPrev').onclick=()=>move(-1);el('gbHeroNext').onclick=()=>move(1);el('gbLoginHeroControls').hidden=rows.length<2;show();if(rows.length>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches)gbHeroTimer=setInterval(()=>move(1),6000);}
-function gbListenPromos(user){if(gbPromoStop)gbPromoStop();if(gbHeroStop)gbHeroStop();gbResetPromos();gbResetHero();const promos=collection(getFirestore(auth.app),'promotions');if(!user){gbHeroStop=onSnapshot(query(promos,where('enabled','==',true),where('placement','==','hero')),gbRenderHero,()=>gbResetHero());return;}gbPromoStop=onSnapshot(query(promos,where('enabled','==',true)),snapshot=>{gbResetPromos();const offers=promoRows(snapshot).filter(b=>!b.placement||b.placement==='offer');if(offers.length){el('gbOfferCards').append(...offers.map(gbPromoCard));el('gbLiveOffers').hidden=false;const track=el('gbOfferCards');const dots=el('gbOfferDots');let current=0;const go=i=>{current=i;track.scrollTo({left:track.children[i].offsetLeft-track.children[0].offsetLeft,behavior:'smooth'});Array.from(dots.children).forEach((dot,j)=>dot.setAttribute('aria-current',String(j===i)));};if(offers.length>1){offers.forEach((_,i)=>{const dot=document.createElement('button');dot.type='button';dot.setAttribute('aria-label','Offer '+(i+1));dot.onclick=()=>go(i);dots.append(dot);});go(0);track.onscroll=()=>{current=Array.from(track.children).reduce((best,c,i)=>Math.abs(c.offsetLeft-track.children[0].offsetLeft-track.scrollLeft)<Math.abs(track.children[best].offsetLeft-track.children[0].offsetLeft-track.scrollLeft)?i:best,0);Array.from(dots.children).forEach((dot,j)=>dot.setAttribute('aria-current',String(j===current)));};if(!matchMedia('(prefers-reduced-motion: reduce)').matches)gbOfferTimer=setInterval(()=>{if(!track.matches(':hover')&&!track.contains(document.activeElement))go((current+1)%offers.length);},6000);}}},()=>gbResetPromos());}
+function gbListenPromos(user){
+  if(gbPromoStop)gbPromoStop();
+  if(gbHeroStop)gbHeroStop();
+  gbResetPromos();gbResetHero();
+  const promos=collection(getFirestore(auth.app),'promotions');
+  if(!user){
+    gbHeroStop=onSnapshot(query(promos,where('enabled','==',true),where('placement','==','hero')),gbRenderHero,()=>gbResetHero());
+    return;
+  }
+  gbPromoStop=onSnapshot(query(promos,where('enabled','==',true)),snapshot=>{
+    gbResetPromos();
+    const offers=promoRows(snapshot).filter(b=>!b.placement||b.placement==='offer');
+    if(offers.length){
+      el('gbOfferCards').append(...offers.map(gbPromoCard));
+      el('gbLiveOffers').hidden=false;
+      gbSetupOfferCarousel(offers);
+    }
+  },()=>gbResetPromos());
+}
 
 
 let addressRows=[], addressStop=null, editingAddress=null;
