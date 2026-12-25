@@ -649,6 +649,47 @@ body.gb-auth-pending .gb-auth-content{
  #cart .rm{width:26px}
 }
 </style>
+  
+<style id="gb-compact-banner">
+  #gbPromoTop.wrap {
+    width: 100%;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 12px;
+    box-sizing: border-box;
+  }
+
+  #gbOfferCards {
+    align-items: flex-start;
+    margin: 0;
+  }
+
+  #gbOfferCards .gb-live-card.gb-has-art {
+    min-height: 0;
+    height: auto;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 16px;
+  }
+
+  #gbOfferCards .gb-live-card.gb-has-art > img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    aspect-ratio: auto;
+    object-fit: contain;
+  }
+
+  #gbOfferCards .gb-live-card.gb-has-art > div {
+    padding: 4px 8px;
+  }
+
+  #gbOfferDots {
+    margin-top: 6px;
+  }
+</style>
+
 </head>
 <body class="gb-auth-pending gb-auth-checking">
 <div id="gbAuthBoot" role="status" aria-live="polite"><div class="gb-boot-mark">greenbasket4u</div><div class="gb-boot-spinner" aria-hidden="true"></div><div>Opening your shopping experience…</div></div>
