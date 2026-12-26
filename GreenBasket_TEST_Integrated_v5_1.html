@@ -665,7 +665,25 @@ body.gb-auth-pending .gb-auth-content{
   }
   #gbOfferCards .gb-live-card .gb-banner-image[hidden] { display: none; }
   #gbOfferCards .gb-live-card .gb-banner-image {
-    display: block; width: 100%; margin: 0; padding: 0;
+    display: block; position: relative; width: 100%; margin: 0; padding: 0;
+    color: inherit; text-decoration: none;
+  }
+  #gbOfferCards .gb-banner-image .gb-banner-cta {
+    position: absolute; z-index: 2; right: 12px; bottom: 10px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 8px 15px; border: 1px solid #ffffffb3; border-radius: 999px;
+    background: #0d5b25; color: #fff; font: inherit;
+    font-size: 13px; line-height: 1.15; font-weight: 700;
+    white-space: nowrap; box-shadow: 0 2px 8px #143a2533;
+  }
+  #gbOfferCards .gb-banner-image:hover .gb-banner-cta { background: #174b28; }
+  #gbOfferCards .gb-banner-image:focus-visible {
+    outline: 3px solid #236d39; outline-offset: -3px;
+  }
+  @media (max-width: 560px) {
+    #gbOfferCards .gb-banner-image .gb-banner-cta {
+      right: 6px; bottom: 6px; padding: 6px 9px; font-size: 10px;
+    }
   }
   #gbOfferCards .gb-live-card .gb-banner-image > img {
     display: block; position: static; width: 100%; height: auto;
@@ -674,11 +692,25 @@ body.gb-auth-pending .gb-auth-content{
   #gbOfferCards .gb-live-card.gb-has-art:not(.gb-has-copy) > .gb-banner-copy {
     display: none;
   }
+  /* Offer copy, if supplied, is an overlay; it never adds height below artwork. */
   #gbOfferCards .gb-live-card.gb-has-art > .gb-banner-copy {
-    padding: 6px 10px; gap: 8px; flex-wrap: wrap;
+    position: absolute; z-index: 3; left: 10px; bottom: 10px;
+    max-width: calc(100% - 160px); max-height: 60%;
+    overflow: auto; display: flex; align-items: flex-start; flex-direction: column;
+    gap: 2px; padding: 5px 9px; background: #ffffffeb; border-radius: 8px;
+    color: #123f23;
+  }
+  #gbOfferCards .gb-live-card.gb-has-art > .gb-banner-copy p {
+    margin: 0; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere;
   }
   #gbOfferCards .gb-live-card.gb-has-art > .gb-banner-copy .btn {
-    margin: 0; min-height: 32px;
+    display: none;
+  }
+  @media (max-width: 560px) {
+    #gbOfferCards .gb-live-card.gb-has-art > .gb-banner-copy {
+      left: 6px; bottom: 6px; max-width: calc(100% - 108px); padding: 3px 5px;
+    }
+    #gbOfferCards .gb-live-card.gb-has-art > .gb-banner-copy p { font-size: 10px; }
   }
   #gbOfferDots { margin-top: 6px; }
   #gbOfferDots:empty { display: none; margin: 0; }
@@ -2644,14 +2676,15 @@ function gbPromoCard(b){
  const card=document.createElement('article');card.className='gb-live-card';
  const content=document.createElement('div');content.className='gb-banner-copy';
  const title=document.createElement('h3');title.textContent=b.title;content.append(title);
- for(const value of [b.subtitle,b.couponCode?'Use code: '+b.couponCode:'']) if(value){card.classList.add('gb-has-copy');const p=document.createElement('p');p.textContent=value;content.append(p);}
+ for(const value of [String(b.subtitle||'').trim(),String(b.couponCode||'').trim()?'Use code: '+String(b.couponCode).trim():'']) if(value){card.classList.add('gb-has-copy');const p=document.createElement('p');p.textContent=value;content.append(p);}
  const link=document.createElement('a');link.className='btn btn-g btn-sm';link.href='#shop';link.textContent='Shop now';content.append(link);card.append(content);
  if(typeof b.imageUrl==='string' && b.imageUrl.startsWith('https://')){
    const artwork=document.createElement('a');artwork.className='gb-banner-image';artwork.href='#shop';artwork.setAttribute('aria-label',b.title+' — Shop now');artwork.hidden=true;
    const img=document.createElement('img');img.alt=b.title;
    img.onload=()=>{card.classList.add('gb-has-art');artwork.hidden=false;};
    img.onerror=()=>{artwork.remove();card.classList.remove('gb-has-art');};
-   artwork.append(img);card.prepend(artwork);img.src=b.imageUrl;
+   const cta=document.createElement('span');cta.className='gb-banner-cta';cta.textContent='Shop now →';cta.setAttribute('aria-hidden','true');
+   artwork.append(img,cta);card.prepend(artwork);img.src=b.imageUrl;
  }
  return card;
 }
