@@ -2875,7 +2875,8 @@ setInterval(()=>{
 </style><dialog id="gbProfileDialog" aria-labelledby="gbProfileTitle"><aside class="gb-profile-side"><b>greenbasket4u</b><button type="button" id="gbSideProfile">My profile</button><button type="button" id="gbSideAddresses">My addresses</button><button type="button" id="gbSideClose">Return to shopping</button></aside><div class="gb-profile-main"><header><h2 id="gbProfileTitle">My Account</h2><button id="gbProfileClose" type="button" aria-label="Close profile">✕</button></header><p>Manage your personal details and delivery addresses.</p><form id="gbNameForm" class="gb-account-card"><div class="gb-profile-avatar" id="gbProfileAvatar"><span id="gbAvatarInitials" hidden></span><span id="gbAvatarVerified" hidden role="img" aria-label="Mobile verified" title="Mobile verified"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m5 12 4 4 10-10" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div id="gbAccountIdentity"></div><label>Full name<input name="fullName" required maxlength="100" autocomplete="name"></label><label>Verified mobile<input id="gbProfilePhone" readonly></label><button class="primary">Save name</button></form><nav class="gb-account-menu" aria-label="Account links"><a href="MyOrders_TEST.html">My Orders <span>›</span></a><button type="button" id="gbAccountAddresses">My Addresses <span>›</span></button><button type="button" id="gbAccountEdit">My Profile <span>›</span></button><a data-wa="general" href="#">Help &amp; Support <span>›</span></a><a href="terms.html">Terms &amp; Conditions <span>›</span></a><a href="privacy.html">Privacy Policy <span>›</span></a></nav><div class="gb-address-heading" id="gbAddressHeading"><div><h2>My Addresses</h2><p>Freshness, delivered to your doorstep.</p></div><svg viewBox="0 0 90 90" aria-hidden="true"><circle cx="45" cy="45" r="43" fill="#ffffff" opacity=".07"/><path d="M12 55L35 43L57 55L78 43V70L57 81L35 70L12 81Z" fill="#c9ddbc"/><path d="M35 43V70M57 55V81" stroke="#719c7b" stroke-width="2"/><path d="M45 7C31 7 24 17 24 28C24 42 45 61 45 61S66 42 66 28C66 16 57 7 45 7Z" fill="#e6c783"/><circle cx="45" cy="28" r="8" fill="#103e26"/></svg></div><form id="gbAddressEditor" hidden><label>Address type<select name="label"><option>Home</option><option>Work</option><option>Other</option></select></label><label>Recipient name<input name="name" required maxlength="100"></label><label>Delivery contact<input name="phone" required pattern="[6-9][0-9]{9}" maxlength="10" inputmode="tel"></label><label>House / flat<input name="house" required maxlength="120"></label><label>Street / area<input name="street" required maxlength="200"></label><label>Landmark<input name="landmark" maxlength="150"></label><label>City<input name="city" required maxlength="80"></label><label>PIN code<input name="pinCode" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric"></label><button class="primary">Save address</button><button type="button" id="gbCancelAddress">Cancel</button></form><div class="gb-address-count"><span>YOUR SAVED LOCATIONS</span><span id="gbAddressCount"></span></div><div id="gbAddressList"></div><button id="gbAddAddress" type="button"><span class="gb-add-plus" aria-hidden="true">+</span><span>Add New Address<small>Deliver to another location</small></span><span class="gb-add-arrow" aria-hidden="true">›</span></button><p id="gbProfileStatus" role="status"></p></div></dialog>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
-import {getAuth,initializeRecaptchaConfig,signInWithPhoneNumber,onAuthStateChanged,signOut,setPersistence,inMemoryPersistence,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,updatePassword,updateProfile} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
+import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-functions.js';
+import {getAuth,initializeRecaptchaConfig,signInWithPhoneNumber,onAuthStateChanged,signOut,setPersistence,inMemoryPersistence,signInWithEmailAndPassword,updateProfile,reload} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 
 
 import {getFirestore,collection,query,where,onSnapshot,getDocs,doc,setDoc,writeBatch,runTransaction,arrayUnion,arrayRemove,getDoc} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
@@ -3139,7 +3140,52 @@ signupAuth.languageCode='en';
 const signupReady=setPersistence(signupAuth,inMemoryPersistence);
 let signupVerifier=null,signupConfirmation=null,signupPhone='',signupBusy=false,signupVerified=false;
 const signupStatus=s=>{el('gbSignupStatus').textContent=s};
-function signupSetBusy(b){signupBusy=b;el('gbSignupGetOtp').disabled=b;el('gbSignupVerifyOtp').disabled=b||!signupConfirmation||signupVerified}
+function signupSetBusy(b){
+ signupBusy=b;
+ el('gbSignupPhone').disabled=b;el('gbSignupName').disabled=b;
+ el('gbSignupGetOtp').disabled=b;
+ el('gbSignupVerifyOtp').disabled=b||!signupConfirmation||signupVerified;
+}
+// The callable function receives the isolated OTP-authenticated session.
+const gbSaveCustomerPassword = httpsCallable(getFunctions(signupAuth.app,'asia-south1'),'gbSaveCustomerPassword',{timeout:35000});
+async function gbSaveVerifiedPassword(user,phone,password,mode,displayName){
+ if(!user||signupAuth.currentUser!==user||!signupVerified||
+    user.phoneNumber!=='+91'+phone||!/^[6-9]\d{9}$/.test(phone)){
+  throw new Error('VERIFIED_PHONE_REQUIRED');
+ }
+ const result=await gbSaveCustomerPassword({mode,password,displayName});
+ if(result.data?.uid!==user.uid)throw new Error('LINK_RESULT_MISMATCH');
+}
+function gbPasswordSaveError(e){
+ const code=e.code||e.message;
+ if(['functions/unauthenticated','functions/failed-precondition','functions/permission-denied','functions/already-exists','functions/invalid-argument','functions/resource-exhausted','functions/internal'].includes(code)){
+  if(code==='functions/unauthenticated'||(code==='functions/failed-precondition'&&String(e.message).includes('fresh mobile OTP'))){
+   signupVerified=false;signupConfirmation=null;
+   el('gbSignupPassword').value='';el('gbSignupConfirm').value='';
+   el('gbSignupPassword').disabled=true;el('gbSignupConfirm').disabled=true;
+   return 'For your security, request and verify a fresh OTP, then try again.';
+  }
+  return String(e.message||'Could not save password. Please contact support.');
+ }
+ if(['auth/requires-recent-login','auth/user-token-expired','auth/invalid-user-token',
+     'CREDENTIAL_TOO_OLD_LOGIN_AGAIN','TOKEN_EXPIRED','INVALID_ID_TOKEN','USER_NOT_FOUND',
+     'VERIFIED_PHONE_REQUIRED'].includes(code)){
+  signupVerified=false;signupConfirmation=null;
+  el('gbSignupPassword').value='';el('gbSignupConfirm').value='';
+  el('gbSignupPassword').disabled=true;el('gbSignupConfirm').disabled=true;
+  return 'For your security, request and verify a fresh OTP, then try again.';
+ }
+ if(['EMAIL_EXISTS','auth/email-already-in-use','auth/credential-already-in-use','LINK_RESULT_MISMATCH'].includes(code)){
+  return 'Unable to confirm the password link. Try Sign In or Forgot password, or contact support. Do not create a second account.';
+ }
+ if(['WEAK_PASSWORD','PASSWORD_DOES_NOT_MEET_REQUIREMENTS','auth/weak-password','auth/password-does-not-meet-requirements'].includes(code)){
+  return 'Choose a stronger password that meets the password requirements.';
+ }
+ if(['OPERATION_NOT_ALLOWED','auth/operation-not-allowed','MISSING_RECAPTCHA_TOKEN','INVALID_RECAPTCHA_TOKEN','CAPTCHA_CHECK_FAILED'].includes(code)){
+  return 'Password saving is unavailable ('+code+'). Please contact support.';
+ }
+ return 'Could not confirm password saving. Try Sign In, or request a fresh OTP to retry.';
+}
 el('gbSignupGetOtp').onclick=async()=>{
  const name=el('gbSignupName').value.trim();
  const phone=el('gbSignupPhone').value.trim();
@@ -3170,7 +3216,7 @@ el('gbSignupPhone').addEventListener('input',()=>{
  }
 });
 el('gbSignupVerifyOtp').onclick=async()=>{
- if(!signupConfirmation||signupVerified)return;
+ if(signupBusy||!signupConfirmation||signupVerified)return;
  const code=el('gbSignupOtp').value.trim();
  if(!/^\d{6}$/.test(code)){signupStatus('Enter the 6-digit verification code.');return}
  signupSetBusy(true);
@@ -3186,31 +3232,40 @@ el('gbSignupVerifyOtp').onclick=async()=>{
  finally{signupSetBusy(false)}
 };
 signupSubmit.onclick=async()=>{
- if(!signupVerified||!signupAuth.currentUser||signupAuth.currentUser.phoneNumber!=='+91'+signupPhone){signupStatus('Verify your phone OTP first.');return}
+ if(signupBusy)return;
+ if(!signupVerified||!signupAuth.currentUser||signupAuth.currentUser.phoneNumber!=='+91'+signupPhone||
+    el('gbSignupPhone').value.trim()!==signupPhone){signupStatus('Verify your phone OTP first.');return}
+ const name=el('gbSignupName').value.trim();
+ if(signupMode==='create'&&(name.length<2||name.length>80)){signupStatus('Enter your full name (2–80 characters).');return}
  const pass=el('gbSignupPassword').value,confirm=el('gbSignupConfirm').value;
  if(pass.length<8||pass.length>128){signupStatus('Password must be 8–128 characters.');return}
  if(pass!==confirm){signupStatus('Passwords do not match.');return}
  signupSetBusy(true);signupSubmit.disabled=true;
  try{
   const user=signupAuth.currentUser;
+  await reload(user);
+  if(signupAuth.currentUser!==user||user.phoneNumber!=='+91'+signupPhone)throw new Error('VERIFIED_PHONE_REQUIRED');
   const linkedPassword=user.providerData.some(p=>p.providerId==='password');
   if(signupMode==='create'){
    if(linkedPassword){signupStatus('This number already has a password account. Use Sign In or Forgot password.');return}
-   const credential=EmailAuthProvider.credential(aliasForPhone(signupPhone),pass);
-   await linkWithCredential(user,credential);
-   await updateProfile(user,{displayName:el('gbSignupName').value.trim()});
+   if(user.email&&user.email!==aliasForPhone(signupPhone)){signupStatus('This mobile account uses different credentials. Contact support.');return}
+   await gbSaveVerifiedPassword(user,signupPhone,pass,'create',name);
   }else{
    if(!linkedPassword){signupStatus('No password account found for this number. Use Create New Account.');return}
-   await updatePassword(user,pass);
+   if(user.email!==aliasForPhone(signupPhone)){signupStatus('This mobile account uses different credentials. Contact support.');return}
+   // The freshly verified phone session authorizes the password update.
+   // Do not use email reset links with the internal, non-customer email alias.
+   await gbSaveVerifiedPassword(user,signupPhone,pass,'reset','');
   }
   const phone=signupPhone;
-  await signOut(signupAuth);
+  // The password operation succeeded; local sign-out cannot undo it.
+  await signOut(signupAuth).catch(()=>{});
   signupVerified=false;el('gbSignupPassword').value='';el('gbSignupConfirm').value='';
   el('gbSignupPassword').disabled=true;el('gbSignupConfirm').disabled=true;
   el('gbSignupView').hidden=true;el('gbSigninView').hidden=false;
   el('gbLoginPhone').value=phone;el('gbPasswordPreview').value='';
   message(signupMode==='create'?'Account created successfully. Sign in using your mobile and password.':'Password reset. Sign in using your new password.');
- }catch(e){signupStatus('Could not save password: '+(e.code||e.message))}
+ }catch(e){signupStatus(gbPasswordSaveError(e))}
  finally{signupSetBusy(false);signupSubmit.disabled=!signupVerified}
 };
 </script>
